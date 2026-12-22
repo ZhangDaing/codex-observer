@@ -1,6 +1,6 @@
 {
   "name": "codex-observer",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Codex 本地额度和上下文观察窗",
   "extensions": {
     "com.openai": {
