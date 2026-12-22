@@ -5,9 +5,10 @@ import win32gui as win
 import win32con as wc
 from PySide6.QtWidgets import QApplication, QPushButton, QCheckBox, QLabel
 from PySide6.QtGui import QWindow, QIcon, QPixmap
-from PySide6.QtCore import QLockFile, Qt, QTimer, QRect
+from PySide6.QtCore import QLockFile, Qt, QTimer, QRect, QEvent
 import observer as ui
 from child_hud import Hud
+from toolbar_tracker import Tracker
 
 root = Path(os.environ["LOCALAPPDATA"])/"CodexObserver"
 root.mkdir(exist_ok=True)
@@ -23,12 +24,20 @@ def exception(kind,msg,tb):
 sys.excepthook=exception
 
 class Embedded(ui.Panel):
+    auto_dock=True
+    approval_type=Tracker
     def __init__(self,hwnd):
         self.host=hwnd
         self.mounted=False
         self.native=QWindow.fromWinId(hwnd)
         if self.native is None: raise RuntimeError("Codex window unavailable")
         super().__init__(root/"embedded.json")
+        self.drag_start=None
+        self.title_area.setCursor(Qt.OpenHandCursor)
+        self.title_area.setToolTip("拖动标题栏移动观察窗，双击恢复自动贴边")
+        for child in self.title_area.findChildren(QLabel):
+            child.setAttribute(Qt.WA_TransparentForMouseEvents)
+        self.title_area.installEventFilter(self)
         self.cfg["follow"]=True
         skin=root/"skins"/"gpt-q"
         images=[QPixmap(str(skin/(name+".webp"))) for name in ("idle","eat","wait","grin","xd")]
@@ -55,17 +64,14 @@ class Embedded(ui.Panel):
             note(f"{name} {handle} host={hwnd}")
         self.hide()
         self.hud=Hud(self)
-        self.resize_check=QTimer(self)
-        self.resize_check.setSingleShot(True)
-        self.resize_check.timeout.connect(self.check_buttons)
-        self.resize_check.start(100)
         QApplication.instance().aboutToQuit.connect(self.hud.close)
         self.mounted=True
+        self.check_buttons()
         self.watch=QTimer(self)
         self.watch.timeout.connect(self.position)
         self.watch.start(100)
         self.position()
-        self.say("左键查看用量  ·  右键打开观察窗",5)
+        self.say("左键查看用量  ·  右键展开或收起观察窗",5)
     def check_buttons(self):
         if self.mounted and not self.approval.isRunning() and win.IsWindow(self.host) and not win.IsIconic(self.host):
             self.approval.handle=self.host
@@ -104,10 +110,52 @@ class Embedded(ui.Panel):
             return
         self.hud.update()
         if self.isVisible():self.dock()
+    def eventFilter(self,obj,event):
+        if obj is getattr(self,"title_area",None):
+            kind=event.type()
+            if kind==QEvent.MouseButtonDblClick and event.button()==Qt.LeftButton:
+                self.drag_start=None
+                self.title_area.setCursor(Qt.OpenHandCursor)
+                self.cfg.pop("details_pos",None)
+                self.save()
+                self.dock()
+                return True
+            if kind==QEvent.MouseButtonPress and event.button()==Qt.LeftButton:
+                self.drag_start=event.globalPosition().toPoint()-self.pos()
+                self.title_area.setCursor(Qt.ClosedHandCursor)
+                return True
+            if self.drag_start is not None and kind==QEvent.MouseMove:
+                point=event.globalPosition().toPoint()-self.drag_start-self.area().topLeft()
+                self.place(self,point.x(),point.y(),self.width(),self.height())
+                return True
+            if self.drag_start is not None and kind==QEvent.MouseButtonRelease:
+                self.drag_start=None
+                self.title_area.setCursor(Qt.OpenHandCursor)
+                pos=self.pos()-self.area().topLeft()
+                self.cfg["details_pos"]=[pos.x(),pos.y()]
+                self.save()
+                return True
+        return super().eventFilter(obj,event)
+    def hideEvent(self,event):
+        self.drag_start=None
+        self.title_area.setCursor(Qt.OpenHandCursor)
+        super().hideEvent(event)
     def dock(self):
+        if self.drag_start is not None and self.isVisible():return
         g=self.area()
         w,h=g.width(),g.height()
-        self.place(self,w-560,48,min(w,540),min(740,h-64))
+        # Leave the pet accessible for the second right click.
+        height=min(740,h-64)
+        if "details_pos" in self.cfg:
+            x,y=self.cfg["details_pos"]
+            self.place(self,x,y,min(w,540),height)
+            return
+        size=self.cfg["size"]
+        top=(h-size)*self.cfg["y"]
+        margin=20
+        if self.cfg["side"]=="right" and top<48+height and top+size>48:
+            margin=min(size+8,max(0,w-self.minimumWidth()))
+        self.place(self,w-margin-540,48,min(w-margin,540),height)
     def open(self,index):
         self.until=0
         self.hud.bubble.hide()
@@ -144,6 +192,8 @@ if __name__=="__main__":
     panel=Embedded(found[0])
     app.exec()
     panel.reader.requestInterruption()
+    panel.approval.requestInterruption()
+    panel.approval.wake.set()
     panel.reader.wait()
     panel.approval.wait()
     note("detached")

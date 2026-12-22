@@ -174,7 +174,7 @@ class Pet(QWidget):
         p.drawPixmap(QRect(0,y,n,n-y),pm)
         p.end()
     def mousePressEvent(self,e):
-        if e.button()==Qt.RightButton: self.o.open(0)
+        if e.button()==Qt.RightButton: self.o.toggle_details()
         else:
             self.drag=e.globalPosition().toPoint()
             self.start=self.pos()
@@ -195,6 +195,7 @@ class Pet(QWidget):
         o.position()
 
 class Panel(QWidget):
+    approval_type=Approval
     def __init__(self,conf):
         super().__init__()
         self.conf=conf
@@ -219,12 +220,18 @@ class Panel(QWidget):
         layout=QVBoxLayout(self)
         layout.setContentsMargins(18,16,18,16)
         head=QHBoxLayout()
+        self.title_area=QWidget()
+        title=QHBoxLayout(self.title_area)
+        title.setContentsMargins(0,0,0,0)
         logo=QLabel()
         logo.setPixmap(self.pet.frames[0][0].scaled(48,48,Qt.KeepAspectRatio,Qt.SmoothTransformation))
-        head.addWidget(logo)
-        head.addWidget(label("Codex Observer","title"))
-        head.addStretch()
-        for name,fn in [("贴边",self.dock),("收起",self.hide),("退出",app.quit)]:
+        title.addWidget(logo)
+        title.addWidget(label("Codex Observer","title"))
+        title.addStretch()
+        head.addWidget(self.title_area,1)
+        actions=[("收起",self.hide),("退出",app.quit)]
+        if not getattr(self,"auto_dock",False):actions.insert(0,("贴边",self.dock))
+        for name,fn in actions:
             b=QPushButton(name);b.clicked.connect(fn);head.addWidget(b)
         layout.addLayout(head)
         self.choose=Selector()
@@ -303,7 +310,7 @@ class Panel(QWidget):
         self.tray.setContextMenu(menu)
         self.tray.activated.connect(lambda why:self.open(0) if why==QSystemTrayIcon.Trigger else None)
         self.tray.show()
-        self.approval=Approval()
+        self.approval=self.approval_type()
         self.approval.changed.connect(self.checked)
         self.reader=Reader()
         self.reader.ready.connect(self.receive)
@@ -364,6 +371,9 @@ class Panel(QWidget):
             x=self.pet.x()-self.bubble.width() if self.cfg["side"]=="right" else self.pet.x()+n
             self.bubble.move(max(g.x(),x),self.pet.y()+8)
             self.bubble.show()
+    def toggle_details(self):
+        if self.isVisible():self.hide()
+        else:self.open(0)
     def open(self,index):
         self.tabs.setCurrentIndex(index);self.showNormal();self.raise_();self.activateWindow()
     def say(self,msg,seconds,stage=1):

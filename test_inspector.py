@@ -7,7 +7,8 @@ from pathlib import Path
 from chat import Transcript, visible_message
 
 if sys.platform == "win32":
-    from child_hud import StableSlot
+    from child_hud import StableSlot, bubble_rect
+    from toolbar_tracker import measure, PERMISSION, MODEL
 
 
 def event(kind, **data):
@@ -50,6 +51,35 @@ class MessageTests(unittest.TestCase):
             self.assertEqual(t.read(path), ())
 
 
+@unittest.skipUnless(sys.platform == "win32", "Windows pet")
+class BubbleTests(unittest.TestCase):
+    def test_shared_edge(self):
+        for dpi in (1, 1.25, 1.5, 2):
+            n = round(108*dpi)
+            for x in (0, 400, 1500-n):
+                for y in (12, 900-n):
+                    pet = (x, y, n, n)
+                    a, b, width, height, _ = bubble_rect(1500, 900, pet, dpi)
+                    for caption in (50, 76, 145):
+                        i, j, w, h, _ = bubble_rect(1500, 900, pet, dpi, caption)
+                        self.assertEqual((i, w), (a, width))
+                        if y == 12:
+                            self.assertEqual(j, b)
+                            self.assertGreater(j, y+n)
+                        else:
+                            self.assertEqual(j+h, b+height)
+                            self.assertLess(j+h, y)
+
+    def test_small_clients(self):
+        for W, B in ((300, 220), (470, 350), (900, 420)):
+            for x in (0, W-120):
+                for y in (0, 85, B-120):
+                    for height in (50, 204):
+                        a, b, w, h, _ = bubble_rect(W, B, (x,y,120,120), 1.25, height)
+                        self.assertTrue(0 <= a < a+w <= W)
+                        self.assertTrue(0 <= b < b+h <= B)
+
+
 @unittest.skipUnless(sys.platform == "win32", "Windows toolbar")
 class SlotTests(unittest.TestCase):
     def setUp(self):
@@ -70,6 +100,7 @@ class SlotTests(unittest.TestCase):
         self.assertIsNone(self.layout())
 
     def test_resize(self):
+        self.assertEqual(self.slot.layout(1529, 977, 1, 10), (494, 927, 388, 24, 1, 4))
         self.assertIsNone(self.slot.layout(1100, 977, 1, 10))
         for gap, count in ((300, 3), (222, 2), (160, None)):
             for _ in range(2):
@@ -82,3 +113,13 @@ class SlotTests(unittest.TestCase):
                 self.assertLessEqual(layout[2], gap-24)
             else:
                 self.assertIsNone(layout)
+
+    def test_composer_controls(self):
+        self.assertTrue(PERMISSION.match("更改权限"))
+        self.assertTrue(MODEL.match("GPT-5"))
+        for name in ("发送", "停止生成", "中文候选", "麦克风"):
+            self.assertFalse(MODEL.match(name))
+        bounds = (10,10,1559,987)
+        left = (420,935,490,963)
+        self.assertEqual(measure(bounds,left,(927,935,1040,963)), (480,437,38,1549))
+        self.assertIsNone(measure(bounds,left,(927,805,1040,833)))

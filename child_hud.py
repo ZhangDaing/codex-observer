@@ -4,7 +4,7 @@ from ctypes import wintypes as wt
 import time,math
 import win32gui as w, win32con as c, win32api
 from PySide6.QtCore import Qt,QRectF,QTimer
-from PySide6.QtGui import QImage,QPainter,QColor,QFont,QPen
+from PySide6.QtGui import QImage,QPainter,QColor,QFont,QPen,QFontMetricsF
 
 u=ct.WinDLL('user32',use_last_error=True)
 g=ct.WinDLL('gdi32',use_last_error=True)
@@ -165,6 +165,47 @@ def draw_usage(p,scale,rows,total,dark):
     label(18,171,125,"本次会话累计",dim,12)
     label(130,171,176,total+" Token",fg,13,True,True)
 
+def bubble_rect(W,B,pet,dpi,content_height=204):
+    """Choose the side using the full usage card, even for one-line captions."""
+    x,y,n,_=pet
+    gap=round(8*dpi)
+    scale=min(dpi,(W-2*gap)/324,(B-2*gap)/204)
+    width,full=round(324*scale),round(204*scale)
+    height=round(content_height*scale)
+    # Interpolate between the docked edges so both views follow a drag.
+    fraction=max(0,min(1,x/max(1,W-n)))
+    bx=gap+round((W-width-2*gap)*fraction)
+    if y>=full+2*gap:
+        by=y-gap-height
+    elif B-y-n>=full+2*gap:
+        by=y+n+gap
+    elif x>=width+2*gap or W-x-n>=width+2*gap:
+        bx=x-width-gap if x>=W-x-n else x+n+gap
+        by=max(gap,min(B-full-gap,y))
+    else:
+        # Small windows may have no free side. Keep the card in the client.
+        by=B-gap-height if y+n/2<B/2 else gap+full-height
+    return bx,by,width,height,scale
+
+
+def caption_layout(txt):
+    flags=Qt.AlignCenter|Qt.TextWrapAnywhere
+    metrics=QFontMetricsF(font(13))
+    rect=QRectF(0,0,288,204)
+    def measure(s):
+        return math.ceil(metrics.boundingRect(rect,flags,s).height())+28
+    height=measure(txt)
+    if height>204:
+        lo,hi=0,len(txt)
+        while hi-lo>1:
+            mid=(lo+hi)//2
+            if measure(txt[:mid]+"…")<=204:lo=mid
+            else:hi=mid
+        txt=txt[:lo]+"…"
+        height=measure(txt)
+    return txt,max(50,height),flags
+
+
 class StableSlot:
     """Keep a confirmed gap through transient UI Automation misses."""
     def __init__(self):
@@ -185,7 +226,7 @@ class StableSlot:
         self.misses=0
         if self.near(self.current,slot):
             self.pending=None
-        elif not self.current or self.near(self.pending,slot):
+        elif not self.current or self.current[3]!=slot[3] or self.near(self.pending,slot):
             self.current=slot
             self.pending=None
         else:
@@ -194,7 +235,12 @@ class StableSlot:
     def layout(self,W,B,dpi,font_size):
         if not self.current:return
         start,gap,offset,outer=self.current
-        if outer!=W or not 12*dpi<offset<B-12*dpi:return
+        if not 12*dpi<offset<B-12*dpi:return
+        if outer!=W:
+            # Keep the strip centered through the resize until UIA catches up.
+            if abs(W-outer)>outer*.25:return
+            start+=round((W-outer)/2)
+            if start<0 or start+gap>W:return
         room=gap-round(24*dpi)
         if room<184*dpi:return
         count=4 if room>=330*dpi else 3 if room>=237*dpi else 2
@@ -247,13 +293,12 @@ class Hud:
         self.moving=False
         if w.IsWindow(self.host):
             self.update()
-            self.o.resize_check.start(220)
+            self.o.approval.wake.set()
     def set_slot(self,start,width,offset,outer):
         valid=start>=0 and width>0 and start+width<=outer and offset>0
+        old=self.slot.current
         self.slot.observe((start,width,offset,outer) if valid else None)
-        if self.slot.pending or self.slot.misses==1:
-            self.o.resize_check.start(360)
-        self.update()
+        if self.slot.current!=old:self.update()
     def flip_scale(self):
         t=min(1.,(time.perf_counter()-self.flipped)/.20)
         return self.flip_from+(self.facing-self.flip_from)*(.5-.5*math.cos(t*math.pi))
@@ -309,7 +354,9 @@ class Hud:
                     self.animation.start(12)
                     self.update()
                 QTimer.singleShot(0,self.o.cycle)
-        elif msg==c.WM_RBUTTONUP:QTimer.singleShot(0,lambda:self.o.open(0))
+        elif msg==c.WM_RBUTTONUP:
+            if name=='pet':QTimer.singleShot(0,self.o.toggle_details)
+            else:QTimer.singleShot(0,lambda:self.o.open(0))
     def update(self):
         import observer as ui
         o=self.o
@@ -381,27 +428,18 @@ class Hud:
             if o.stage==1 and txt.startswith("5h  "):
                 rows=usage_rows(s,a,b)
                 total=ui.compact(s.total)
-                scale=min(dpi,(W-12)/324,(B-12)/204)
-                width,height=round(324*scale),round(204*scale)
-                if y>height+14:
-                    bx=8 if left else W-width-8
-                    by=y-height-8
-                elif W>=width+n+14:
-                    bx=n+6 if left else W-n-width-6
-                    by=max(4,min(B-height-6,y))
-                else:
-                    bx=(W-width)//2
-                    by=min(B-height-4,y+n+4)
+                bx,by,width,height,scale=bubble_rect(W,B,self.pet.geom,dpi)
                 self.bubble.place(bx,by,width,height,(rows,total,dark),
                     lambda p:draw_usage(p,scale,rows,total,dark))
                 return
-            width=min(W-n-4,int((o.bubble.sizeHint().width()+18)*dpi))
-            height=min(B,round((o.bubble.sizeHint().height()+10)*dpi))
+            txt,lines_height,flags=caption_layout(txt)
+            bx,by,width,height,scale=bubble_rect(W,B,self.pet.geom,dpi,lines_height)
             def text(p):
-                card(p,width,height,dpi,bg,edge)
-                p.setFont(font(round(13*dpi)))
+                p.scale(scale,scale)
+                card(p,324,lines_height,1,bg,edge)
+                p.setFont(font(13))
                 p.setPen(QColor(fg))
-                p.drawText(QRectF(4,0,width-8,height),Qt.AlignCenter|Qt.TextWordWrap,txt)
-            if width>50:self.bubble.place(n+3 if left else W-n-width-3,min(B-height,y+10),width,height,(txt,dark),text)
+                p.drawText(QRectF(18,0,288,lines_height),flags,txt)
+            self.bubble.place(bx,by,width,height,(txt,dark),text)
 
 
