@@ -85,7 +85,8 @@ class Session:
 
     def update(self,path):
         stat=path.stat()
-        if self.stamp==stat.st_mtime_ns: return
+        stamp=(stat.st_mtime_ns,stat.st_size)
+        if self.stamp==stamp: return
         if stat.st_size<self.offset: self.__init__()
         with path.open("rb") as f:
             f.seek(self.offset)
@@ -94,7 +95,7 @@ class Session:
                 self.offset+=len(line)
                 try: self.feed(json.loads(line))
                 except (ValueError,KeyError,TypeError,AttributeError,OverflowError): continue
-        self.stamp=stat.st_mtime_ns
+        self.stamp=stamp
 
 class Store:
     def __init__(self):

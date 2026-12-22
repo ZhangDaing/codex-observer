@@ -53,12 +53,30 @@ def target():
 
 class Approval(QThread):
     changed=Signal(bool)
+    composer=Signal(int,int,int,int)
     handle=0
     def run(self):
         command=r"""
 Add-Type -AssemblyName UIAutomationClient
 $u=[System.Windows.Automation.AutomationElement]
 $root=$u::FromHandle([IntPtr]HANDLE_ID)
+$rect=$root.Current.BoundingRectangle
+$edit=[System.Windows.Automation.PropertyCondition]::new($u::ControlTypeProperty,[System.Windows.Automation.ControlType]::Edit)
+$best=0
+foreach($i in $root.FindAll([System.Windows.Automation.TreeScope]::Descendants,$edit)){
+ if($i.Current.IsOffscreen -or $i.Current.ClassName -notmatch 'ProseMirror'){continue}
+ $j=$i
+ foreach($k in 1..4){
+  $j=[System.Windows.Automation.TreeWalker]::RawViewWalker.GetParent($j)
+  if(!$j){break}
+  if($j.Current.ClassName -match 'ComposerLayoutBody'){
+   $b=$j.Current.BoundingRectangle
+   if($b.Bottom -gt $best -and $b.Width -gt 220){$best=$b.Bottom;$box=$b}
+   break
+  }
+ }
+}
+if($best -gt 0){Write-Output ('BOX {0} {1} {2} {3}' -f [int]($box.Left-$rect.Left),[int]$box.Width,[int]($rect.Bottom-$box.Bottom),[int]$rect.Width)}
 $cond=[System.Windows.Automation.PropertyCondition]::new($u::ControlTypeProperty,[System.Windows.Automation.ControlType]::Button)
 foreach($b in $root.FindAll([System.Windows.Automation.TreeScope]::Descendants,$cond)){
  if(!$b.Current.IsOffscreen -and $b.Current.Name -match '^(允许一次|仅允许一次|允许本次|批准一次|仅此一次|允许此操作|Allow once|Approve once|Allow this time|Yes, proceed|是，继续|提交答案)$'){Write-Output 'WAIT';break}
@@ -67,6 +85,9 @@ foreach($b in $root.FindAll([System.Windows.Automation.TreeScope]::Descendants,$
         try:
             r=subprocess.run(["powershell.exe","-NoProfile","-NonInteractive","-Command",command.replace("HANDLE_ID",str(int(self.handle)))],capture_output=True,timeout=5,creationflags=subprocess.CREATE_NO_WINDOW)
             self.changed.emit(b"WAIT" in r.stdout)
+            for line in r.stdout.splitlines():
+                if line.startswith(b"BOX ") and len(line.split())==5:
+                    self.composer.emit(*map(int,line.split()[1:]))
         except (OSError,subprocess.TimeoutExpired):self.changed.emit(False)
 
 class Reader(QThread):
