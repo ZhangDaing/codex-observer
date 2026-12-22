@@ -54,6 +54,7 @@ def target():
 class Approval(QThread):
     changed=Signal(bool)
     composer=Signal(int,int,int,int)
+    slot=Signal(int,int,int,int)
     handle=0
     def run(self):
         command=r"""
@@ -78,16 +79,37 @@ foreach($i in $root.FindAll([System.Windows.Automation.TreeScope]::Descendants,$
 }
 if($best -gt 0){Write-Output ('BOX {0} {1} {2} {3}' -f [int]($box.Left-$rect.Left),[int]$box.Width,[int]($rect.Bottom-$box.Bottom),[int]$rect.Width)}
 $cond=[System.Windows.Automation.PropertyCondition]::new($u::ControlTypeProperty,[System.Windows.Automation.ControlType]::Button)
-foreach($b in $root.FindAll([System.Windows.Automation.TreeScope]::Descendants,$cond)){
+$buttons=$root.FindAll([System.Windows.Automation.TreeScope]::Descendants,$cond)
+$controls=@()
+foreach($b in $buttons){
+ $p=$b.Current
+ if($p.IsOffscreen){continue}
+ $bounds=$p.BoundingRectangle
+ if($bounds.Width -gt 0 -and $bounds.Height -gt 0){
+  $controls+=$bounds
+  if($p.Name -match '^(更改权限|帮我批准|权限模式|Change permissions|Approve for me|Permissions)(\s|$)' -and $bounds.Bottom -gt $rect.Top+$rect.Height*.35){$perm=$bounds}
+ }
+}
+if($perm){
+ $mid=$perm.Top+$perm.Height/2
+ $next=$controls|Where-Object {$_.Left -gt $perm.Right -and $_.Top -lt $mid -and $_.Bottom -gt $mid}|Sort-Object Left|Select-Object -First 1
+ if($next){Write-Output ('SLOT {0} {1} {2} {3}' -f [int]($perm.Right-$rect.Left),[int]($next.Left-$perm.Right),[int]($rect.Bottom-$mid),[int]$rect.Width)}
+}
+foreach($b in $buttons){
  if(!$b.Current.IsOffscreen -and $b.Current.Name -match '^(允许一次|仅允许一次|允许本次|批准一次|仅此一次|允许此操作|Allow once|Approve once|Allow this time|Yes, proceed|是，继续|提交答案)$'){Write-Output 'WAIT';break}
 }
 """
         try:
             r=subprocess.run(["powershell.exe","-NoProfile","-NonInteractive","-Command",command.replace("HANDLE_ID",str(int(self.handle)))],capture_output=True,timeout=5,creationflags=subprocess.CREATE_NO_WINDOW)
             self.changed.emit(b"WAIT" in r.stdout)
+            found=False
             for line in r.stdout.splitlines():
+                if line.startswith(b"SLOT ") and len(line.split())==5:
+                    self.slot.emit(*map(int,line.split()[1:]))
+                    found=True
                 if line.startswith(b"BOX ") and len(line.split())==5:
                     self.composer.emit(*map(int,line.split()[1:]))
+            if not found:self.slot.emit(0,0,0,0)
         except (OSError,subprocess.TimeoutExpired):self.changed.emit(False)
 
 class Reader(QThread):

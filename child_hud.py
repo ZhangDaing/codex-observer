@@ -87,28 +87,39 @@ def card(p,width,height,scale,fill,border):
     r=min(height/2,12*scale)
     p.drawRoundedRect(QRectF(.5,.5,width-1,height-1),r,r)
 
-def draw_strip(p,W,H,scale,values):
-    card(p,W,H,scale,"#1c1d26","#434450")
+def draw_strip(p,W,H,scale,values,bg,hover):
+    base=QColor(*bg)
+    dark=base.lightness()<136
+    fg=QColor('#d4d4d4' if dark else '#404040')
+    dim=QColor('#ababab' if dark else '#656565')
+    faint=QColor(255,255,255,45) if dark else QColor(0,0,0,40)
+    p.fillRect(0,0,W,H,base)
+    if hover:
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(255,255,255,16) if dark else QColor(0,0,0,12))
+        p.drawRoundedRect(QRectF(0,0,W,H),7*scale,7*scale)
     p.scale(scale,scale)
     h=H/scale
-    for index,(label,value,color,progress) in enumerate(values):
-        x=index*112
+    x=0
+    for index,(label,value,progress) in enumerate(values):
+        size={'上下文':116,'Token':110,'5h':76,'每周':86}[label]
         if index:
-            p.setPen(QColor("#42434e"))
-            p.drawLine(x,4,x,int(h)-4)
-        if progress is not None:
-            a=QRectF(x+12,h/2-5,10,10)
-            p.setPen(QPen(QColor("#414250"),2.5))
+            p.setPen(faint)
+            p.drawLine(x,round(h/2)-5,x,round(h/2)+5)
+        accent=QColor('#f1b562' if dark else '#945104') if index==0 and progress>=.8 else dim
+        if index==0:
+            a=QRectF(8,h/2-5.5,11,11)
+            p.setPen(QPen(faint,1.7))
             p.setBrush(Qt.NoBrush)
             p.drawEllipse(a)
-            p.setPen(QPen(QColor(color),2.5,Qt.SolidLine,Qt.RoundCap))
+            p.setPen(QPen(accent,1.7,Qt.SolidLine,Qt.RoundCap))
             p.drawArc(a,90*16,-round(5760*min(1,max(0,progress))))
-        p.setFont(font(11))
-        p.setPen(QColor("#bec0d0"))
-        p.drawText(QRectF(x+(29 if progress is not None else 10),0,38,h),Qt.AlignVCenter,label)
-        p.setFont(font(12,True))
-        p.setPen(QColor(color))
-        p.drawText(QRectF(x+44,0,58,h),Qt.AlignRight|Qt.AlignVCenter,value)
+        p.setFont(font(12))
+        p.setPen(dim)
+        p.drawText(QRectF(x+(25 if index==0 else 11),0,40,h),Qt.AlignVCenter,label)
+        p.setPen(accent if index==0 and progress>=.8 else fg)
+        p.drawText(QRectF(x+20,0,size-31,h),Qt.AlignRight|Qt.AlignVCenter,value)
+        x+=size
 
 class Hud:
     def __init__(self,panel):
@@ -117,7 +128,13 @@ class Hud:
         self.drag=None
         self.poke=0
         self.box=None
+        self.slot=None
+        self.bg=(32,32,32)
+        self.sample_at=0
+        panel.approval.slot.connect(self.set_slot)
         self.tapped=0
+        self.facing=1
+        self.flip_from=1.
         self.animation=QTimer(panel)
         self.animation.setTimerType(Qt.PreciseTimer)
         self.animation.timeout.connect(self.frame)
@@ -146,11 +163,17 @@ class Hud:
         if w.IsWindow(self.host):
             self.update()
             self.o.resize_check.start(220)
+    def set_slot(self,start,width,offset,outer):
+        self.slot=(start,width,offset,outer) if width else None
+        self.update()
     def anchor(self,x,width,gap,outer):
         self.box=(x,width,gap,outer)
         self.update()
+    def flip_scale(self):
+        t=min(1.,(time.perf_counter()-self.tapped)/.20)
+        return self.flip_from+(self.facing-self.flip_from)*(.5-.5*math.cos(t*math.pi))
     def frame(self):
-        if time.perf_counter()-self.tapped>=.16:self.animation.stop()
+        if time.perf_counter()-self.tapped>=.20:self.animation.stop()
         self.update()
     def close(self):
         if self.hook:
@@ -186,6 +209,8 @@ class Hud:
             else:
                 if name=='pet':
                     self.poke=time.time()+.26
+                    self.flip_from=self.flip_scale()
+                    self.facing*=-1
                     self.tapped=time.perf_counter()
                     self.animation.start(12)
                     self.update()
@@ -208,17 +233,14 @@ class Hud:
         y=int((B-n)*o.cfg.get("y",1))
         pose=4 if now<self.poke else 2 if o.waiting() else 1 if s.status=="思考中" else 3 if 0<now-s.complete<10 else 0
         pm=o.photo if not o.photo.isNull() else o.pet.frames[int(o.cfg["violet"])][pose]
-        phase=min(1,(time.perf_counter()-self.tapped)/.16)
-        angle=round(3.8*math.sin(phase*math.tau)*(1-phase),2)
+        flip=round(self.flip_scale(),3)
         def sprite(p):
-            if angle:
-                p.translate(n*.5,n*.65)
-                p.rotate(angle)
-                p.translate(-n*.5,-n*.65)
-            if left:p.translate(n,0);p.scale(-1,1)
+            p.translate(n*.5,0)
+            p.scale((-1 if left else 1)*math.copysign(max(.045,abs(flip)),flip),1)
+            p.translate(-n*.5,0)
             p.drawPixmap(0,0,n,n,pm)
         if not self.drag:
-            self.pet.place(0 if left else W-n,y,n,n,(pm.cacheKey(),left,angle),sprite)
+            self.pet.place(0 if left else W-n,y,n,n,(pm.cacheKey(),left,flip),sprite)
         for layer in reversed(self.layers):
             if layer.visible:
                 if w.GetTopWindow(self.host) not in [l.h for l in self.layers]:
@@ -239,16 +261,45 @@ class Hud:
                 if 12*dpi<=gap<=60*dpi:
                     maxheight=min(maxheight,gap)
                     bottom=B-gap+maxheight
-        scale=min(scale,room/448,maxheight/16)
-        if o.cfg["bar"] and scale>=.75:
+        inline=False
+        count=4
+        if self.slot and self.slot[3]==W:
+            start,gap,offset,_=self.slot
+            available=gap-round(24*dpi)
+            if available>=round(184*dpi) and 12*dpi<offset<B:
+                inline=True
+                center=start+gap//2
+                room=available
+                count=4 if room>=330*dpi else 3 if room>=237*dpi else 2
+                maxheight=round(24*dpi)
+        units={4:388,3:278,2:192}[count]
+        scale=min(scale,room/units,maxheight/16)
+        if o.cfg["bar"] and scale>=.75*dpi:
             ctx=s.ctx/s.capacity if s.capacity else 0
-            items=(('上下文',ui.context(s),'#ffb36b' if ctx>=.8 else '#c4aaff',ctx),
-                   ('Token',ui.compact(s.total),'#f0f0f6',None),
-                   ('5h',ui.left(a),'#6ce0c2',a[0]/100 if ui.left(a)!='—' else 0),
-                   ('每周',ui.left(b),'#83c5ff',b[0]/100 if ui.left(b)!='—' else 0))
-            width,height=round(448*scale),round(16*scale)
-            x=max(n+6 if left else 4,min(center-width//2,W-width-(6 if left else n+6)))
-            self.bar.place(x,bottom-height,width,height,items,lambda p:draw_strip(p,width,height,scale,items))
+            items=(('上下文',ui.context(s),ctx),('Token',ui.compact(s.total),None),
+                   ('5h',ui.left(a),None),('每周',ui.left(b),None))
+            if count<4:items=(items[0],)+items[2:count+1]
+            width=round(units*scale)
+            height=round(24*dpi) if inline else round(16*scale)
+            if inline:
+                bottom=B-offset+height//2
+                x=center-width//2
+            else:
+                x=max(n+6 if left else 4,min(center-width//2,W-width-(6 if left else n+6)))
+            if now>=self.sample_at:
+                self.sample_at=now+1
+                pos=w.ClientToScreen(self.host,(max(0,x-4),bottom-height//2))
+                if w.GetAncestor(w.WindowFromPoint(pos),2)==self.host:
+                    dc=w.GetDC(0)
+                    try:
+                        rgb=w.GetPixel(dc,*pos)
+                        pixel=tuple((rgb>>shift)&255 for shift in (0,8,16))
+                        if 0<=rgb<=0xffffff and max(pixel)-min(pixel)<20 and pixel!=(25,24,25):
+                            self.bg=pixel
+                    finally:w.ReleaseDC(0,dc)
+            hover=w.WindowFromPoint(w.GetCursorPos())==self.bar.h
+            self.bar.place(x,bottom-height,width,height,(items,self.bg,hover),
+                           lambda p:draw_strip(p,width,height,scale,items,self.bg,hover))
         else:self.bar.hide()
         if o.until>0 and self.bubble.visible and w.WindowFromPoint(w.GetCursorPos())==self.bubble.h:
             o.until=max(o.until,now+1)
