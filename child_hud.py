@@ -133,8 +133,10 @@ class Hud:
         self.sample_at=0
         panel.approval.slot.connect(self.set_slot)
         self.tapped=0
-        self.facing=1
-        self.flip_from=1.
+        self.flipped=0
+        self.facing=-1 if panel.cfg["side"]=="left" else 1
+        self.flip_from=self.facing
+        self.dragged=False
         self.animation=QTimer(panel)
         self.animation.setTimerType(Qt.PreciseTimer)
         self.animation.timeout.connect(self.frame)
@@ -170,10 +172,16 @@ class Hud:
         self.box=(x,width,gap,outer)
         self.update()
     def flip_scale(self):
-        t=min(1.,(time.perf_counter()-self.tapped)/.20)
+        t=min(1.,(time.perf_counter()-self.flipped)/.20)
         return self.flip_from+(self.facing-self.flip_from)*(.5-.5*math.cos(t*math.pi))
+    def face(self,direction):
+        if direction==self.facing:return
+        self.flip_from=self.flip_scale()
+        self.facing=direction
+        self.flipped=time.perf_counter()
+        self.animation.start(12)
     def frame(self):
-        if time.perf_counter()-self.tapped>=.20:self.animation.stop()
+        if time.perf_counter()>=max(self.tapped+.16,self.flipped+.20):self.animation.stop()
         self.update()
     def close(self):
         if self.hook:
@@ -183,25 +191,30 @@ class Hud:
     def input(self,name,h,msg,wp,lp):
         if msg==c.WM_LBUTTONDOWN and name=='pet':
             w.SetCapture(h)
+            self.dragged=False
             self.drag=(w.GetCursorPos(),self.pet.geom[:2])
         elif msg==c.WM_MOUSEMOVE and self.drag and wp&1:
             (x,y),(a,b)=self.drag
             i,j=w.GetCursorPos()
+            if not self.dragged and abs(i-x)+abs(j-y)<=5:return
+            self.dragged=True
             _,_,width,height=w.GetClientRect(self.host)
             n=self.pet.geom[2]
             a,b=max(0,min(width-n,a+i-x)),max(0,min(height-n,b+j-y))
             w.SetWindowPos(h,0,a,b,0,0,17)
             self.pet.geom=(a,b,n,n)
+            self.face(-1 if a+n/2<width/2 else 1)
         elif msg==c.WM_LBUTTONUP:
             if self.drag:
                 (x,y),_=self.drag
                 self.drag=None
                 w.ReleaseCapture()
                 i,j=w.GetCursorPos()
-                if abs(i-x)+abs(j-y)>5:
+                if self.dragged or abs(i-x)+abs(j-y)>5:
                     a,b,n,_=self.pet.geom
                     _,_,width,height=w.GetClientRect(self.host)
                     self.o.cfg.update(side="left" if a+n/2<width/2 else "right",y=b/max(1,height-n))
+                    self.face(-1 if self.o.cfg["side"]=="left" else 1)
                     self.o.save()
                     self.update()
                     return
@@ -209,8 +222,6 @@ class Hud:
             else:
                 if name=='pet':
                     self.poke=time.time()+.26
-                    self.flip_from=self.flip_scale()
-                    self.facing*=-1
                     self.tapped=time.perf_counter()
                     self.animation.start(12)
                     self.update()
@@ -234,13 +245,16 @@ class Hud:
         pose=4 if now<self.poke else 2 if o.waiting() else 1 if s.status=="思考中" else 3 if 0<now-s.complete<10 else 0
         pm=o.photo if not o.photo.isNull() else o.pet.frames[int(o.cfg["violet"])][pose]
         flip=round(self.flip_scale(),3)
+        phase=min(1.,(time.perf_counter()-self.tapped)/.16)
+        angle=round(3.8*math.sin(phase*math.tau)*(1-phase),2)
         def sprite(p):
-            p.translate(n*.5,0)
-            p.scale((-1 if left else 1)*math.copysign(max(.045,abs(flip)),flip),1)
-            p.translate(-n*.5,0)
+            p.translate(n*.5,n*.65)
+            p.rotate(angle)
+            p.scale(math.copysign(max(.045,abs(flip)),flip),1)
+            p.translate(-n*.5,-n*.65)
             p.drawPixmap(0,0,n,n,pm)
-        if not self.drag:
-            self.pet.place(0 if left else W-n,y,n,n,(pm.cacheKey(),left,flip),sprite)
+        px,py=self.pet.geom[:2] if self.drag else (0 if left else W-n,y)
+        self.pet.place(px,py,n,n,(pm.cacheKey(),flip,angle),sprite)
         for layer in reversed(self.layers):
             if layer.visible:
                 if w.GetTopWindow(self.host) not in [l.h for l in self.layers]:
