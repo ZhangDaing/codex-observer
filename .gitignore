@@ -1,0 +1,11 @@
+__pycache__/
+*.exe
+*.spec
+*.log
+*.json*
+*.sqlite*
+.env*
+build/
+dist/
+.venv/
+
