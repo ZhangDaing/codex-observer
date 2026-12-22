@@ -1,4 +1,28 @@
-# Codex Observer
+# Codex Observer · 本地插件
+
+基于 OpenAI 插件清单和 MCP Apps 的第三方项目。使用本地 Python 读取 Codex 统计，无需 Codex++、外部浮窗或修改客户端。白紫小龙「星芋」为手写 SVG 静态插画，未打包第三方角色素材。
+
+![模拟数据预览](dashboard.png)
+
+### 使用插件
+
+需要 Codex 桌面版、支持插件的 Codex CLI 和 PATH 中的 Python 3.11+。在本仓库根目录运行
+
+```powershell
+codex plugin marketplace add .
+codex plugin add codex-observer@observer-local
+```
+
+打开新会话，输入「打开 Codex 观察窗」或「查看本周 Codex 用量」。若未加载请重启客户端。支持 MCP Apps 的宿主可渲染交互界面，声明了 global 入口，侧栏是否显示取决于客户端。仅支持文本的环境可用 show_observer 摘要。插件不在输入框下常驻，不提供全局桌宠动画或后台通知。卸载可用 `codex plugin remove codex-observer@observer-local`。
+
+插件面板可刷新、选择最近 150 条有统计的会话、查看上下文估算、最近 250 次记录、工具及文件名、126 天热力图。额度按最新快照计算，点击刷新重新读取，未提供或已过期的窗口不做推测。自动模式匹配最后活动的会话。仅用 Python 标准库，不要求安装桌面版依赖。插件缓存依赖市场名称 observer-local。
+
+工具调用会将用量数值、模型和统计时间作为结果交给宿主及当前对话。会话短 ID、文件名、工具名、每日统计和请求曲线只放在供界面使用的 _meta 内。插件本身不主动联网。请勿将本机日志、个人配置或真实截图提交到仓库。
+
+---
+
+## 备用独立窗口版
+
 
 Windows 上的中文 Codex 用量观察窗。小龙「薄荷」会随着会话状态改变表情。程序独立运行，不改写客户端文件，不需要 Codex++。非 OpenAI 官方项目。
 

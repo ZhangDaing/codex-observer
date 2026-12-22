@@ -1,0 +1,87 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f5fc;color:#292640;font:14px/1.55 "Segoe UI","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:900px;margin:auto;padding:clamp(12px,3vw,30px)}header,nav,.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header{background:linear-gradient(110deg,#2a2450,#544596);color:white;border-radius:22px;padding:12px 20px;overflow:hidden;position:relative;min-height:160px}
+header section{max-width:calc(100% - 120px);z-index:1}svg{position:absolute;right:0;bottom:-2px;width:clamp(126px,32%,170px)}
+h1{font-size:clamp(19px,4vw,30px);line-height:1.2;margin:9px 0}header small{letter-spacing:2px;color:#dbd3ff}header span{color:#bef6e9}
+button,select{font:inherit;padding:7px 12px;border:1px solid #dedbed;border-radius:11px;background:white;color:#393360;cursor:pointer}button:hover,button.on{background:#6550bf;color:white}
+select{flex:1;min-width:80px}nav{margin:15px 0;gap:5px}nav button{border:0;background:transparent}.row{margin-top:14px}
+.grid{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(136px,1fr))}article{border:1px solid #e7e4f2;background:white;padding:15px;border-radius:17px;min-width:0;overflow-wrap:anywhere}
+strong{font-size:25px;display:block;letter-spacing:-.7px}small,footer{color:#696582;font-size:12px}footer{margin-top:16px}
+meter{width:100%;height:15px;margin:6px 0}meter::-webkit-meter-bar{background:#efedf8;border:0}meter::-webkit-meter-optimum-value{background:#8870dc}
+.line{display:flex;gap:12px;justify-content:space-between;padding:7px 0;border-bottom:1px solid #efedf7;overflow-wrap:anywhere}
+.list{overflow:auto;max-height:315px}.heat{display:grid;grid-template-rows:repeat(7,1fr);grid-auto-flow:column;gap:3px;margin:14px 0}.heat button{aspect-ratio:1;padding:0;border:none;border-radius:3px}.heat button:hover{outline:2px solid #4f388b}
+h3{margin:0 0 9px;font-size:15px}.gap{height:12px}#msg{font-size:12px;color:#7055b9;margin:8px 0}
+</style><main>
+<header><section><small>CODEX OBSERVER</small><h1>用量观察窗</h1><span id="status">正在连接本机会话</span><div id="model"></div></section>
+<svg viewBox="0 0 220 206" xmlns="http://www.w3.org/2000/svg" aria-label="白紫小龙 星芋" role="img">
+<defs><linearGradient id="h" x2="0" y2="1"><stop stop-color="#fff"/><stop offset=".58" stop-color="#f6f1ff"/><stop offset="1" stop-color="#c2a6ff"/></linearGradient>
+<linearGradient id="e" x2="0" y2="1"><stop stop-color="#231a49"/><stop offset=".65" stop-color="#8053dc"/><stop offset="1" stop-color="#d19fff"/></linearGradient>
+<g id="horn"><path fill="#aa84fa" d="M60 58Q12 49 41 5Q42 29 71 31Z"/><path fill="none" d="M34 27L48 23M41 44L57 33" stroke="#604590"/></g>
+<g id="eye"><path fill="url(#e)" d="M65 99Q80 90 92 104L90 121Q77 135 67 120Z"/><path d="M60 94Q71 104 74 96Q88 92 94 105" stroke-width="5" fill="#372754"/><circle fill="white" stroke="none" cx="74" cy="104" r="5"/><circle fill="#fff" cx="85" cy="117" r="2.5" stroke="none"/><ellipse stroke="none" fill="#ffbcca" cx="64" cy="130" rx="10" ry="4"/></g></defs>
+<circle cx="109" cy="110" r="88" fill="#ffffff15"/><g fill="#ffdf92"><path d="M17 43l3 10 10 3-10 3-3 10-3-10-10-3 10-3Z"/><path d="M200 12l3 9 9 3-9 3-3 9-3-9-9-3 9-3Z"/></g>
+<g stroke="#362956" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" fill="url(#h)">
+<path d="M34 90Q19 24 102 22Q182 6 186 88L197 159L182 150Q196 188 157 197H43Q14 176 31 136L16 145Z"/>
+<use href="#horn"/><use href="#horn" transform="translate(220) scale(-1 1)"/>
+<path fill="#fff2eb" d="M48 81Q29 150 110 154Q188 151 170 79Z"/>
+<use href="#eye"/><use href="#eye" transform="translate(220) scale(-1 1)"/>
+<path d="M102 132Q111 141 119 132" fill="none"/>
+<path d="M32 117Q16 41 95 24Q75 5 115 5Q103 12 109 22Q196 19 185 117L166 87L160 137Q141 109 151 74L130 92L118 62Q111 86 82 91L89 71L60 92L56 137L41 104Z"/>
+<path stroke="white" stroke-width="8" d="M61 61L68 55M79 49L83 48"/>
+<path fill="#a984fb" d="M158 54l5 12 14 5-14 4-5 14-5-14-13-4 13-5Z"/>
+<path fill="#594295" d="M53 204Q57 149 82 148L110 170L135 148Q166 146 169 204Z"/>
+<path d="M74 146L109 156L144 146L140 167L110 184L78 166Z"/>
+<path fill="#ffd991" d="M110 155l12 13-12 14-12-14Z"/>
+<path fill="#fff3ee" d="M51 195q-8-28 12-27q22 1 17 27ZM139 195q-4-28 17-27q20 1 14 27Z"/>
+</g></svg></header>
+<div class="row"><select id="sessions" aria-label="会话"><option value="">自动 · 最近有活动的会话</option></select><button id="refresh">刷新</button></div>
+<nav id="nav"></nav><div id="msg" role="status"></div><div id="body"></div>
+<footer>本地日志估算 · 额度取最近快照，可能包含其他会话。上下文取最近请求，按活动时间选取会话。<br>缺失或过期的窗口显示为 —。点击刷新更新日志。</footer>
+</main>
+<script>
+const $=id=>document.getElementById(id),esc=v=>String(v).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),n=v=>Number(v||0).toLocaleString('en-US')
+let d={},x={},tab=0,span=7,seq=0,init,requested=0,started=false
+function send(method,params,notify=false){let id=++seq;parent.postMessage({jsonrpc:'2.0',method,params,...(notify?{}:{id})},'*');return id}
+function refresh(){if(parent===window)return;$('msg').textContent='正在刷新…';requested=send('tools/call',{name:'show_observer',arguments:{session:$('sessions').value}})}
+function apply(r){
+ if(!r?.structuredContent){$('msg').textContent='暂时无法获取统计，请在会话中重新打开观察窗。';return}
+ started=true;d=r.structuredContent;x=r._meta?.local||{};$('msg').textContent=''
+ const sel=$('sessions'),old=sel.value;sel.length=1
+ for(let [k,t] of x.sessions||[])sel.add(new Option(t,k))
+ if([...sel.options].some(o=>o.value===old))sel.value=old
+ $('status').textContent=d.status+'   ·   '+d.at;$('model').textContent=d.model;render()
+}
+const line=(a,b)=>'<div class="line"><span>'+esc(a)+'</span><b>'+esc(b)+'</b></div>'
+const card=(a,b,c,p)=>'<article><small>'+esc(a)+'</small><strong>'+esc(b)+'</strong>'+(p==null?'':'<meter min="0" max="100" value="'+Number(p)+'"></meter>')+'<small>'+esc(c)+'</small></article>'
+function rate(name,w){
+ let m=w?.reset?Math.ceil((w.reset-Date.now()/1000)/60):null
+ if(!w||m!==null&&m<=0)return card(name,'—','等待新额度快照')
+ return card(name,w.left+'%',m===null?'重置时间未知':Math.floor(m/60)+'时 '+m%60+'分后重置',w.left)
+}
+function render(){
+ $('nav').replaceChildren()
+ for(let [i,t] of ['概览','上下文','每日统计','调用分析'].entries()){let b=document.createElement('button');b.textContent=t;b.className=i===tab?'on':'';b.onclick=()=>{tab=i;render()};$('nav').append(b)}
+ let html='',pct=d.cap?100*d.used/d.cap:null
+ if(tab===0)html='<div class="grid">'+card('上下文占用',pct===null?'—':pct.toFixed(1)+'%',n(d.used)+' / '+n(d.cap),pct)+rate('5 小时剩余',d.short)+rate('每周剩余',d.week)+'</div><div class="gap"></div><article><h3>本轮与会话</h3>'+line('本轮新增','+'+n(d.turn)+' Token')+line('本轮额度变化 · 5h / 周',[d.short,d.week].map(w=>w?.cost==null?'—':w.cost+' pp').join(' / '))+line('累计用量',n(d.total))+line('输入 / 输出',n(d.inp)+' / '+n(d.out))+line('缓存命中',d.inp?(100*d.cached/d.inp).toFixed(1)+'%':'—')+line('推理 Token',n(d.reasoning))+line('平均输出 · 含等待',d.speed==null?'—':d.speed+' tok/s')+line('额度快照',d.quotaAt)+'</article>'
+ const list=(title,rows)=>'<article><h3>'+title+'</h3><div class="list">'+(rows?.length?rows.map(([a,b])=>line(a,b)).join(''):'暂无记录')+'</div></article><div class="gap"></div>'
+ if(tab===1)html=list('最近压缩后 · 可见字符估算',x.parts)+list('请求时间 · 上下文 / 累计 Token',[...(x.history||[])].reverse().map(([t,a,b])=>[t,n(a)+' / '+n(b)]))
+ if(tab===3)html=list('工具与技能文档引用',x.tools)+list('参数提及的文件名 · 近似',x.files)
+ if(tab===2){
+ const days=x.days||[],peak=Math.max(1,...days.map(a=>a[1]))
+ html='<article><h3>18 周用量 · 右下为今天</h3><div class="heat">'+days.map(([t,v],i)=>'<button data-day="'+i+'" aria-label="'+esc(t)+'" title="'+esc(t)+' · '+n(v)+'" style="background:rgba(108,71,195,'+(.07+.93*Math.sqrt(v/peak))+')"></button>').join('')+'</div><div id="picked">点击日期查看 Token 用量</div><div class="row">'+[7,14,30].map(k=>'<button data-span="'+k+'" class="'+(k===span?'on':'')+'">'+k+' 天</button>').join('')+'</div></article><div class="gap"></div>'+list('合计 '+n(days.slice(-span).reduce((a,b)=>a+b[1],0))+' Token',days.slice(-span).reverse().map(([a,b])=>[a,n(b)]))
+ }
+ $('body').innerHTML=html
+ document.querySelectorAll('[data-day]').forEach(b=>b.onclick=()=>{$('picked').textContent=b.title+' Token'})
+ document.querySelectorAll('[data-span]').forEach(b=>b.onclick=()=>{span=Number(b.dataset.span);render()})
+}
+$('refresh').onclick=refresh;$('sessions').onchange=refresh
+window.addEventListener('message',e=>{
+ if(e.source!==parent||e.data?.jsonrpc!=='2.0')return
+ const m=e.data
+ if(m.id===init&&m.result){send('ui/notifications/initialized',{},true);setTimeout(()=>{if(!started)refresh()},500)}
+ if(m.method==='ui/notifications/tool-result')apply(m.params)
+ if(m.id===requested)apply(m.result)
+})
+init=send('ui/initialize',{protocolVersion:'2026-01-26',appInfo:{name:'Codex Observer',version:'0.2.0'},appCapabilities:{}})
+</script></html>
