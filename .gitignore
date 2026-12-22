@@ -1,4 +1,5 @@
 __pycache__/
+*.py[cod]
 *.exe
 *.spec
 *.log
@@ -9,3 +10,29 @@ build/
 dist/
 .venv/
 
+# Local Codex data, settings and exports
+.codex/
+sessions/
+archived_sessions/
+*.db
+*.db-shm
+*.db-wal
+*.jsonl
+*.lnk
+*.lock
+*.request
+*.bundle
+*.pem
+*.key
+*.pfx
+*.webp
+skins/
+outputs/
+codex-clipboard-*
+*.html
+!plugins/codex-observer/panel.html
+
+# Tracked plugin manifests are intentionally public
+!.agents/plugins/marketplace.json
+!plugins/codex-observer/plugin.json
+!plugins/codex-observer/mcp.json
