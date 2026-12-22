@@ -55,7 +55,6 @@ class Embedded(ui.Panel):
             note(f"{name} {handle} host={hwnd}")
         self.hide()
         self.hud=Hud(self)
-        self.approval.composer.connect(self.hud.anchor)
         self.resize_check=QTimer(self)
         self.resize_check.setSingleShot(True)
         self.resize_check.timeout.connect(self.check_buttons)
@@ -108,7 +107,7 @@ class Embedded(ui.Panel):
     def dock(self):
         g=self.area()
         w,h=g.width(),g.height()
-        self.place(self,w-548,48,min(w,528),min(690,h-64))
+        self.place(self,w-560,48,min(w,540),min(740,h-64))
     def open(self,index):
         self.until=0
         self.hud.bubble.hide()

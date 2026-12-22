@@ -10,6 +10,8 @@ from PySide6.QtGui import QPainter,QIcon,QPixmap,QTransform,QColor
 import win32gui,win32process,win32api,win32con
 from usage import Store,Session
 from pet import portrait
+from inspector import CSS, Overview, Conversation, Selector, label
+from chat import Transcript
 from html import escape
 from copy import deepcopy
 
@@ -53,7 +55,6 @@ def target():
 
 class Approval(QThread):
     changed=Signal(bool)
-    composer=Signal(int,int,int,int)
     slot=Signal(int,int,int,int)
     handle=0
     def run(self):
@@ -77,7 +78,6 @@ foreach($i in $root.FindAll([System.Windows.Automation.TreeScope]::Descendants,$
   }
  }
 }
-if($best -gt 0){Write-Output ('BOX {0} {1} {2} {3}' -f [int]($box.Left-$rect.Left),[int]$box.Width,[int]($rect.Bottom-$box.Bottom),[int]$rect.Width)}
 $cond=[System.Windows.Automation.PropertyCondition]::new($u::ControlTypeProperty,[System.Windows.Automation.ControlType]::Button)
 $buttons=$root.FindAll([System.Windows.Automation.TreeScope]::Descendants,$cond)
 $controls=@()
@@ -86,6 +86,7 @@ foreach($b in $buttons){
  if($p.IsOffscreen){continue}
  $bounds=$p.BoundingRectangle
  if($bounds.Width -gt 0 -and $bounds.Height -gt 0){
+  if($best -gt 0 -and ($bounds.Left -lt $box.Left-2 -or $bounds.Right -gt $box.Right+2 -or $bounds.Bottom -gt $box.Bottom+2 -or $bounds.Top -lt $box.Top-2)){continue}
   $controls+=$bounds
   if($p.Name -match '^(更改权限|帮我批准|权限模式|Change permissions|Approve for me|Permissions)(\s|$)' -and $bounds.Bottom -gt $rect.Top+$rect.Height*.35){$perm=$bounds}
  }
@@ -107,14 +108,19 @@ foreach($b in $buttons){
                 if line.startswith(b"SLOT ") and len(line.split())==5:
                     self.slot.emit(*map(int,line.split()[1:]))
                     found=True
-                if line.startswith(b"BOX ") and len(line.split())==5:
-                    self.composer.emit(*map(int,line.split()[1:]))
             if not found:self.slot.emit(0,0,0,0)
-        except (OSError,subprocess.TimeoutExpired):self.changed.emit(False)
+        except (OSError,subprocess.TimeoutExpired):
+            self.changed.emit(False)
+            self.slot.emit(0,0,0,0)
 
 class Reader(QThread):
     ready=Signal(object)
+    messages=Signal(object,object)
+    selection=None
+
     def run(self):
+        transcript=Transcript()
+        active=None
         db=Store()
         last=None
         while not self.isInterruptionRequested():
@@ -125,14 +131,21 @@ class Reader(QThread):
                     self.ready.emit((deepcopy(data),db.titles))
                     last=stamp
             except Exception: self.ready.emit(None)
-            self.msleep(1400)
+            selection=self.selection
+            if selection!=active:
+                transcript=Transcript()
+                active=selection
+            if active:
+                try:
+                    messages=transcript.read(active[0])
+                    if messages is not None:self.messages.emit(active,messages)
+                except OSError:
+                    self.messages.emit(active,())
+                    transcript=Transcript()
+            for _ in range(14):
+                if self.isInterruptionRequested() or self.selection!=active:break
+                self.msleep(100)
 
-CSS="""QWidget{font:10pt 'Microsoft YaHei UI';color:#e7f1fa;background:#121a29}
-QPushButton,QComboBox,QSpinBox,QLineEdit,QToolButton{background:#233247;border:1px solid #36465a;border-radius:7px;padding:7px}
-QPushButton:hover,QToolButton:hover{background:#315263}
-QTextBrowser,QTabWidget::pane{border:0;background:#182334;border-radius:12px}
-QTabBar::tab{padding:10px;color:#9aafc6} QTabBar::tab:selected{color:#83eed7;border-bottom:2px solid #83eed7}
-QCheckBox{padding:5px} QToolTip{background:#27394b;color:white}"""
 FLAGS=Qt.Tool|Qt.FramelessWindowHint|Qt.WindowStaysOnTopHint|Qt.WindowDoesNotAcceptFocus
 
 class Pet(QWidget):
@@ -200,7 +213,8 @@ class Panel(QWidget):
         self.pet=Pet(self)
         self.setWindowTitle("Codex Observer   /   观察窗")
         self.setWindowIcon(QIcon(self.pet.frames[0][0]))
-        self.resize(528,660)
+        self.setObjectName("panel")
+        self.resize(540,740)
         self.setMinimumWidth(470)
         layout=QVBoxLayout(self)
         layout.setContentsMargins(18,16,18,16)
@@ -208,21 +222,29 @@ class Panel(QWidget):
         logo=QLabel()
         logo.setPixmap(self.pet.frames[0][0].scaled(48,48,Qt.KeepAspectRatio,Qt.SmoothTransformation))
         head.addWidget(logo)
-        head.addWidget(QLabel("<b style='font-size:17px'>Codex Observer</b><br><font color='#86e7d1'>本地观察窗</font>"))
+        head.addWidget(label("Codex Observer","title"))
         head.addStretch()
         for name,fn in [("贴边",self.dock),("收起",self.hide),("退出",app.quit)]:
             b=QPushButton(name);b.clicked.connect(fn);head.addWidget(b)
         layout.addLayout(head)
-        self.choose=QComboBox()
+        self.choose=Selector()
+        self.choose.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
         self.choose.setMinimumWidth(200)
         self.choose.currentIndexChanged.connect(self.select)
         layout.addWidget(self.choose)
         self.tabs=QTabWidget()
         layout.addWidget(self.tabs)
-        self.over,self.detail,self.daily=QTextBrowser(),QTextBrowser(),QTextBrowser()
-        for box,title in [(self.over,"概览"),(self.detail,"上下文")]:
-            self.tabs.addTab(box,title)
-            box.document().setDocumentMargin(16)
+        self.chat=Conversation()
+        self.over=Overview(lambda:self.tabs.setCurrentWidget(self.chat))
+        self.detail,self.daily=QTextBrowser(),QTextBrowser()
+        scroll=QScrollArea()
+        scroll.setFrameShape(QScrollArea.NoFrame)
+        scroll.setWidgetResizable(True)
+        scroll.setWidget(self.over)
+        self.tabs.addTab(scroll,"概览")
+        self.tabs.addTab(self.detail,"上下文")
+        self.detail.document().setDocumentMargin(16)
+        self.daily.document().setDocumentMargin(16)
         page=QWidget()
         v=QVBoxLayout(page)
         v.addWidget(QLabel("最近 18 周   /   点击方格查看当日用量"))
@@ -237,12 +259,13 @@ class Panel(QWidget):
             grid.addWidget(b,i%7,i//7)
             self.cells[day]=b
         v.addLayout(grid)
-        self.span=QComboBox()
+        self.span=Selector()
         self.span.addItems(["近 7 天","近 14 天","近 30 天"])
         self.span.currentIndexChanged.connect(lambda:self.days(date.today()))
         v.addWidget(self.span)
         v.addWidget(self.daily)
         self.tabs.addTab(page,"每日统计")
+        self.tabs.addTab(self.chat,"聊天")
         page=QWidget()
         v=QVBoxLayout(page)
         for k,name in [("follow","跟随 Codex 窗口"),("bar","显示底部统计条"),("violet","紫藤配色（默认薄荷）"),("report","完成时播报本轮用量"),("sound","互动与确认提示音")]:
@@ -262,7 +285,7 @@ class Panel(QWidget):
         edit.editingFinished.connect(lambda:self.setopt("say",edit.text()))
         v.addWidget(edit);v.addStretch()
         self.tabs.addTab(page,"设置")
-        self.note=QLabel("正在读取本机会话…")
+        self.note=label("正在读取本机会话…","muted")
         layout.addWidget(self.note)
         self.bar=QPushButton(None)
         self.bar.setWindowFlags(FLAGS)
@@ -275,7 +298,7 @@ class Panel(QWidget):
         self.tray.setToolTip("Codex Observer")
         menu=QMenu(self)
         menu.addAction("打开观察窗",lambda:self.open(0))
-        menu.addAction("设置",lambda:self.open(3))
+        menu.addAction("设置",lambda:self.open(self.tabs.count()-1))
         menu.addAction("退出",app.quit)
         self.tray.setContextMenu(menu)
         self.tray.activated.connect(lambda why:self.open(0) if why==QSystemTrayIcon.Trigger else None)
@@ -284,6 +307,7 @@ class Panel(QWidget):
         self.approval.changed.connect(self.checked)
         self.reader=Reader()
         self.reader.ready.connect(self.receive)
+        self.reader.messages.connect(self.receive_messages)
         self.reader.start()
         for delay,fn in [(60,self.pet.update),(800,self.position),(5000,self.render),(6500,self.check_buttons)]:
             timer=QTimer(self);timer.timeout.connect(fn);timer.start(delay)
@@ -361,18 +385,40 @@ class Panel(QWidget):
     def rates(self):
         recent=max(self.data.values(),key=lambda s:s.rate_time,default=self.s)
         return recent.rate.get(300),recent.rate.get(10080)
+    def showEvent(self,event):
+        super().showEvent(event)
+        self.sync_chat()
+    def hideEvent(self,event):
+        self.sync_chat(False)
+        super().hideEvent(event)
+    def sync_chat(self,visible=True):
+        path=getattr(self.s,"path",None) if visible and self.isVisible() else None
+        selected=self.reader.selection
+        if path==(selected[0] if selected else None):return
+        self.reader.selection=(path,object()) if path else None
+        self.chat.messages=()
+        self.chat.search.clear()
+        self.chat.display(True)
+        self.over.summarize(())
+        if path:self.chat.body.setPlainText("正在读取本地对话…")
+    def receive_messages(self,selection,messages):
+        if selection!=self.reader.selection:return
+        self.chat.messages=messages
+        self.chat.display()
+        self.over.summarize(messages)
     def receive(self,result):
         if result is None:
             self.note.setText("读取失败，正在重试");return
         self.data,titles=result
-        prev=self.choose.currentData()
-        self.choose.blockSignals(True)
-        self.choose.clear()
-        self.choose.addItem("自动  ·  最近有活动的会话",None)
-        for key in sorted(self.data,key=lambda k:-self.data[k].last):
-            self.choose.addItem((titles.get(key) or key[:8])+"   ·   "+key[:6],key)
-        if prev:self.choose.setCurrentIndex(max(0,self.choose.findData(prev)))
-        self.choose.blockSignals(False)
+        if not self.choose.view().isVisible():
+            prev=self.choose.currentData()
+            self.choose.blockSignals(True)
+            self.choose.clear()
+            self.choose.addItem("自动  ·  最近有活动的会话",None)
+            for key in sorted(self.data,key=lambda k:-self.data[k].last):
+                self.choose.addItem((titles.get(key) or key[:8])+"   ·   "+key[:6],key)
+            if prev:self.choose.setCurrentIndex(max(0,self.choose.findData(prev)))
+            self.choose.blockSignals(False)
         self.select()
         s=self.s
         for key,row in self.data.items():
@@ -386,7 +432,7 @@ class Panel(QWidget):
         peak=max(self.count.values(),default=1) or 1
         for day,b in self.cells.items():
             n=self.count[day]
-            color=["#243247","#245057","#267c7c","#36b3a1","#84edd1"][0 if not n else min(4,1+int(3*(n/peak)**.45))]
+            color=["#383838","#285748","#338266","#4aa886","#83dfbb"][0 if not n else min(4,1+int(3*(n/peak)**.45))]
             b.setStyleSheet(f"background:{color};border:0;border-radius:4px;padding:0")
             b.setToolTip(f"{day}   {n:,}")
         self.days(getattr(self,"selected",date.today()))
@@ -411,21 +457,11 @@ class Panel(QWidget):
         self.bar.setText(f"◉  {context(s)}   ·   {compact(s.total)} T    |    5h  {left(a)}    周  {left(b)}")
         self.bar.setStyleSheet(f"font-size:{self.cfg['font']}pt;color:#83eed7;background:#132536;padding:5px 13px;border-radius:10px")
         self.bar.setToolTip("上下文占用 · 会话累计 Token · 最新额度剩余\n点击展开分析")
-        u=s.info.get("total_token_usage",{})
-        hit=u.get("cached_input_tokens",0)/max(1,u.get("input_tokens",0))
-        speed=(u.get("output_tokens",0)-s.output)/s.seconds if s.seconds else 0
-        color="#ffbf78" if s.capacity and s.ctx/s.capacity>=.8 else "#83eed7"
+        self.sync_chat()
+        self.over.refresh(s,a,b,"等待确认" if self.waiting() else s.status,compact,turn)
         self.note.setText(f"{len(self.data)} 个本地会话   ·   最新活动 "+(datetime.fromtimestamp(s.last).strftime("%m-%d %H:%M:%S") if s.last else "—"))
-        html=f"""<h3>{escape(s.model)}　·　{('等待确认' if self.waiting() else s.status)}</h3>
-        <font color='{color}'>上下文占用　<b style='font-size:24px'>{context(s)}</b>　{compact(s.ctx)} / {compact(s.capacity)}</font>
-        <p>最近一次请求的 Token 总量估算　·　压缩记录 {s.compact}</p>
-        <hr><h3>最新订阅额度　/　剩余与重置</h3>
-        <p>5 小时　　{quota(a)}</p><p>每周　　  {quota(b)}</p>
-        <hr><h3>会话累计　{compact(s.total)} Token</h3>
-        输入　{compact(u.get('input_tokens',0))}　　 输出　{compact(u.get('output_tokens',0))}
-        <p>缓存命中　{hit:.1%}　　 推理　{compact(u.get('reasoning_output_tokens',0))}</p>
-        <p>{turn(s)}</p>本轮平均输出　{f'{speed:.1f} tok/s' if speed else '—'}　含等待时间"""
-        detail="<h3>上次压缩后的可见内容 · 字符估算</h3>"
+        detail=f"<h3>上下文已用　{context(s)}</h3>{compact(s.ctx)} / {compact(s.capacity)} Token　·　压缩 {s.compact} 次"
+        detail+="<h3>上次压缩后的可见内容 · 字符估算</h3>"
         for name,counts in [("",s.parts),("工具及技能引用 · 次数",s.tools),("命令或参数提及的文件",s.files)]:
             if name:detail+=f"<h3>{name}</h3>"
             for label,n in counts.most_common(40):
@@ -433,10 +469,9 @@ class Panel(QWidget):
         detail+="<h3>请求历史　/　上下文　/　累计 Token</h3>"
         for tm,ctx,total in reversed(s.history):
             detail+=f"{tm}　　 {compact(ctx)}　　 {compact(total)}<br>"
-        for box,body in [(self.over,html),(self.detail,detail)]:
-            pos=box.verticalScrollBar().value()
-            box.setHtml(body)
-            box.verticalScrollBar().setValue(pos)
+        pos=self.detail.verticalScrollBar().value()
+        self.detail.setHtml(detail)
+        self.detail.verticalScrollBar().setValue(pos)
 
 if __name__=="__main__":
     app=QApplication(sys.argv)

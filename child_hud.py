@@ -165,14 +165,53 @@ def draw_usage(p,scale,rows,total,dark):
     label(18,171,125,"本次会话累计",dim,12)
     label(130,171,176,total+" Token",fg,13,True,True)
 
+class StableSlot:
+    """Keep a confirmed gap through transient UI Automation misses."""
+    def __init__(self):
+        self.current=None
+        self.pending=None
+        self.misses=0
+
+    @staticmethod
+    def near(a,b):
+        return a and b and a[3]==b[3] and all(abs(x-y)<=3 for x,y in zip(a,b))
+
+    def observe(self,slot):
+        if not slot:
+            self.misses+=1
+            self.pending=None
+            if self.misses>=3:self.current=None
+            return
+        self.misses=0
+        if self.near(self.current,slot):
+            self.pending=None
+        elif not self.current or self.near(self.pending,slot):
+            self.current=slot
+            self.pending=None
+        else:
+            self.pending=slot
+
+    def layout(self,W,B,dpi,font_size):
+        if not self.current:return
+        start,gap,offset,outer=self.current
+        if outer!=W or not 12*dpi<offset<B-12*dpi:return
+        room=gap-round(24*dpi)
+        if room<184*dpi:return
+        count=4 if room>=330*dpi else 3 if room>=237*dpi else 2
+        units={4:388,3:278,2:192}[count]
+        scale=min(dpi*font_size/10,room/units,1.5*dpi)
+        width,height=round(units*scale),round(24*dpi)
+        return start+(gap-width)//2,B-offset-height//2,width,height,scale,count
+
+
 class Hud:
     def __init__(self,panel):
         self.o=panel
         self.host=panel.host
         self.drag=None
         self.poke=0
-        self.box=None
-        self.slot=None
+        self.slot=StableSlot()
+        self.pending_bg=None
         self.bg=(32,32,32)
         self.sample_at=0
         panel.approval.slot.connect(self.set_slot)
@@ -210,10 +249,10 @@ class Hud:
             self.update()
             self.o.resize_check.start(220)
     def set_slot(self,start,width,offset,outer):
-        self.slot=(start,width,offset,outer) if width else None
-        self.update()
-    def anchor(self,x,width,gap,outer):
-        self.box=(x,width,gap,outer)
+        valid=start>=0 and width>0 and start+width<=outer and offset>0
+        self.slot.observe((start,width,offset,outer) if valid else None)
+        if self.slot.pending or self.slot.misses==1:
+            self.o.resize_check.start(360)
         self.update()
     def flip_scale(self):
         t=min(1.,(time.perf_counter()-self.flipped)/.20)
@@ -306,57 +345,28 @@ class Hud:
                         if q.visible:w.SetWindowPos(q.h,0,0,0,0,0,19)
                 break
         a,b=o.rates()
-        scale=dpi*o.cfg['font']/10
-        center=W//2
-        room=W-n-18
-        bottom=B-2
-        maxheight=round(18*dpi)
-        if self.box:
-            start,bw,gap,outer=self.box
-            if abs(W-outer)<max(80,outer*.35):
-                center=round(start+bw/2+(W-outer)/2)
-                room=min(room,bw-4)
-                if 12*dpi<=gap<=60*dpi:
-                    maxheight=min(maxheight,gap)
-                    bottom=B-gap+maxheight
-        inline=False
-        count=4
-        if self.slot and self.slot[3]==W:
-            start,gap,offset,_=self.slot
-            available=gap-round(24*dpi)
-            if available>=round(184*dpi) and 12*dpi<offset<B:
-                inline=True
-                center=start+gap//2
-                room=available
-                count=4 if room>=330*dpi else 3 if room>=237*dpi else 2
-                maxheight=round(24*dpi)
-        units={4:388,3:278,2:192}[count]
-        scale=min(scale,room/units,maxheight/16)
-        if o.cfg["bar"] and scale>=.75*dpi:
+        layout=self.slot.layout(W,B,dpi,o.cfg['font'])
+        if o.cfg["bar"] and layout:
+            x,ybar,width,height,scale,count=layout
             ctx=s.ctx/s.capacity if s.capacity else 0
             items=(('上下文',ui.context(s),ctx),('Token',ui.compact(s.total),None),
                    ('5h',ui.left(a),None),('每周',ui.left(b),None))
             if count<4:items=(items[0],)+items[2:count+1]
-            width=round(units*scale)
-            height=round(24*dpi) if inline else round(16*scale)
-            if inline:
-                bottom=B-offset+height//2
-                x=center-width//2
-            else:
-                x=max(n+6 if left else 4,min(center-width//2,W-width-(6 if left else n+6)))
             if now>=self.sample_at:
                 self.sample_at=now+1
-                pos=w.ClientToScreen(self.host,(max(0,x-4),bottom-height//2))
+                pos=w.ClientToScreen(self.host,(max(0,x-4),ybar+height//2))
                 if w.GetAncestor(w.WindowFromPoint(pos),2)==self.host:
                     dc=w.GetDC(0)
                     try:
                         rgb=w.GetPixel(dc,*pos)
                         pixel=tuple((rgb>>shift)&255 for shift in (0,8,16))
                         if 0<=rgb<=0xffffff and max(pixel)-min(pixel)<20 and pixel!=(25,24,25):
-                            self.bg=pixel
+                            if pixel==self.pending_bg or not self.bar.visible:
+                                self.bg=pixel
+                            self.pending_bg=pixel
                     finally:w.ReleaseDC(0,dc)
             hover=w.WindowFromPoint(w.GetCursorPos())==self.bar.h
-            self.bar.place(x,bottom-height,width,height,(items,self.bg,hover),
+            self.bar.place(x,ybar,width,height,(items,self.bg,hover),
                            lambda p:draw_strip(p,width,height,scale,items,self.bg,hover))
         else:self.bar.hide()
         if o.until>0 and self.bubble.visible and w.WindowFromPoint(w.GetCursorPos())==self.bubble.h:

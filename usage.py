@@ -86,8 +86,9 @@ class Session:
     def update(self,path):
         stat=path.stat()
         stamp=(stat.st_mtime_ns,stat.st_size)
-        if self.stamp==stamp: return
         if stat.st_size<self.offset: self.__init__()
+        self.path=path
+        if self.stamp==stamp: return
         with path.open("rb") as f:
             f.seek(self.offset)
             for line in f:
