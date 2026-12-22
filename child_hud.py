@@ -121,6 +121,50 @@ def draw_strip(p,W,H,scale,values,bg,hover):
         p.drawText(QRectF(x+20,0,size-31,h),Qt.AlignRight|Qt.AlignVCenter,value)
         x+=size
 
+def palette(dark):
+    return (("#242424","#484848","#f4f4f4","#b4b4b4","#404040","#55cba5","#ecae59","#83b6fa")
+            if dark else ("#ffffff","#dcdcdc","#222222","#646464","#ececec","#119570","#b96b13","#387bce"))
+
+def usage_rows(s,a,b):
+    import observer as ui
+    def quota(label,w):
+        if not w:return (label,"—","暂无数据",None)
+        if w[1] and w[1]<=time.time():return (label,"—","等待更新",None)
+        m=math.ceil((w[1]-time.time())/60)
+        if m>=1440:period=f"{m//1440} 天 {m%1440//60} 小时"
+        elif m>=60:period=f"{m//60} 小时 {m%60} 分"
+        else:period=f"{m} 分钟"
+        return (label,ui.left(w),period+"后重置" if w[1] else "重置时间未知",w[0]/100)
+    ctx=s.ctx/s.capacity if s.capacity else None
+    return (quota("5 小时剩余",a),quota("每周剩余",b),
+            ("上下文已用",ui.context(s),f"{ui.compact(s.ctx)} / {ui.compact(s.capacity)}" if s.capacity else "暂无数据",ctx))
+
+def draw_usage(p,scale,rows,total,dark):
+    bg,edge,fg,dim,track,green,amber,blue=palette(dark)
+    p.scale(scale,scale)
+    card(p,324,204,1,bg,edge)
+    def label(x,y,width,text,color,size=13,bold=False,right=False):
+        p.setFont(font(size,bold))
+        p.setPen(QColor(color))
+        align=Qt.AlignRight if right else Qt.AlignLeft
+        p.drawText(QRectF(x,y,width,22),align|Qt.AlignVCenter,text)
+    for k,(name,value,info,fraction) in enumerate(rows):
+        y=13+k*49
+        tint=blue if k==2 else (amber if fraction is not None and fraction<.35 else green)
+        label(18,y,78,name,fg)
+        label(97,y,62,value,fg,14,True)
+        label(158,y,148,info,dim,12,right=True)
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(track))
+        p.drawRoundedRect(QRectF(18,y+28,288,6),3,3)
+        if fraction is not None and fraction>0:
+            p.setBrush(QColor(tint))
+            p.drawRoundedRect(QRectF(18,y+28,max(2,288*min(1,fraction)),6),3,3)
+    p.setPen(QColor(track))
+    p.drawLine(18,161,306,161)
+    label(18,171,125,"本次会话累计",dim,12)
+    label(130,171,176,total+" Token",fg,13,True,True)
+
 class Hud:
     def __init__(self,panel):
         self.o=panel
@@ -322,13 +366,32 @@ class Hud:
             o.stage=0
         else:
             txt=o.bubble.text()
+            dark=QColor(*self.bg).lightness()<136
+            bg,edge,fg,*_=palette(dark)
+            if o.stage==1 and txt.startswith("5h  "):
+                rows=usage_rows(s,a,b)
+                total=ui.compact(s.total)
+                scale=min(dpi,(W-12)/324,(B-12)/204)
+                width,height=round(324*scale),round(204*scale)
+                if y>height+14:
+                    bx=8 if left else W-width-8
+                    by=y-height-8
+                elif W>=width+n+14:
+                    bx=n+6 if left else W-n-width-6
+                    by=max(4,min(B-height-6,y))
+                else:
+                    bx=(W-width)//2
+                    by=min(B-height-4,y+n+4)
+                self.bubble.place(bx,by,width,height,(rows,total,dark),
+                    lambda p:draw_usage(p,scale,rows,total,dark))
+                return
             width=min(W-n-4,int((o.bubble.sizeHint().width()+18)*dpi))
             height=min(B,round((o.bubble.sizeHint().height()+10)*dpi))
             def text(p):
-                card(p,width,height,dpi,'#f1edff','#d7cbfa')
+                card(p,width,height,dpi,bg,edge)
                 p.setFont(font(round(13*dpi)))
-                p.setPen(QColor('#282641'))
+                p.setPen(QColor(fg))
                 p.drawText(QRectF(4,0,width-8,height),Qt.AlignCenter|Qt.TextWordWrap,txt)
-            if width>50:self.bubble.place(n+3 if left else W-n-width-3,min(B-height,y+10),width,height,txt,text)
+            if width>50:self.bubble.place(n+3 if left else W-n-width-3,min(B-height,y+10),width,height,(txt,dark),text)
 
 
