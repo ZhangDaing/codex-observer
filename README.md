@@ -4,9 +4,11 @@
 
 第三方个人项目，与 OpenAI 无隶属关系。默认从本机 Codex 记录估算用量，无需填写 API Key。
 
-<img src="./preview.png" alt="Windows 详情窗，展示两项剩余额度、上下文占用、会话统计与最近对话" width="470">
+<p align="center">
+  <img src="./hud.png" width="432" alt="Windows 桌宠、三条额度与上下文进度条，以及底部统计条">
+</p>
 
-*图中使用虚构数据和仓库内置的矢量小龙。可用 [preview.py](./preview.py) 重新生成。*
+*所有截图均使用虚构会话和内置角色。上图单独展示挂件，实际统计条位于权限和模型按钮之间。*
 
 ## 选择运行方式
 
@@ -33,6 +35,14 @@ py -3.11 -m venv .venv
 以后只需在项目根目录重复最后一行。再次启动会打开已有挂件的详情。启动失败时，改用 `.\.venv\Scripts\python.exe embedded.py` 查看错误。
 
 挂件是手动启动的 Python 进程。它把桌宠和统计条挂在一个 Codex 窗口上，详情窗由该窗口管理。关闭所挂载的窗口后挂件会退出。项目不修改客户端文件，不注册开机启动，也不依赖 Codex++。
+
+### 详情窗与聊天记录
+
+右键点击小龙查看用量和最近对话，点「全部对话」进入聊天页。两页跟随同一个会话选择器。
+
+| 概览 | 聊天 |
+| :---: | :---: |
+| [![会话用量、额度和最近对话](./preview.png)](./preview.png) | [![可搜索的用户消息、进度及回复](./chat.png)](./chat.png) |
 
 ### 常用操作
 
@@ -72,12 +82,9 @@ codex plugin add codex-observer@observer-local
 
 打开新会话，输入「打开 Codex 观察窗」或「查看本周用量」。插件通过 `show_observer` 返回摘要。是否显示交互面板取决于宿主对 MCP Apps 的支持。这个入口不会启动 Windows 桌宠。
 
-<details>
-<summary>查看插件面板示意图（模拟数据）</summary>
-
-![插件面板示意图](./dashboard.png)
-
-</details>
+<p align="center">
+  <img src="./dashboard.png" width="590" alt="MCP Apps 插件面板的统计条、挂件设置、额度卡片及会话统计">
+</p>
 
 无需安装插件也可以在项目根目录查看摘要，或生成一次性的本机 HTML 快照。导出文件名必须尚未存在。
 
@@ -126,6 +133,8 @@ python plugins/codex-observer/server.py --export observer.html
 .\.venv\Scripts\python.exe -m unittest
 .\.venv\Scripts\python.exe preview.py
 ```
+
+[preview.py](./preview.py) 可重新生成 Windows 挂件、概览及聊天页截图。已安装 Microsoft Edge 的 Windows 用户可以加上 `--dashboard`，同时生成插件面板截图。预览脚本使用独立的示例数据，不读取本机会话或自定义皮肤。
 
 反馈问题时请附上 Windows 版本、Codex 版本、显示缩放、使用的入口和复现步骤。请使用模拟数据，遮盖账号、会话标题、聊天内容和文件路径。不要直接附上会话文件、配置目录、完整日志或导出快照。
 
