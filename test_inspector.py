@@ -7,7 +7,7 @@ from pathlib import Path
 from chat import Transcript, visible_message
 
 if sys.platform == "win32":
-    from child_hud import StableSlot, bubble_rect
+    from child_hud import StableSlot, bubble_rect, dock_after_drag, dock_position, facing
     from toolbar_tracker import measure, PERMISSION, MODEL
 
 
@@ -53,6 +53,23 @@ class MessageTests(unittest.TestCase):
 
 @unittest.skipUnless(sys.platform == "win32", "Windows pet")
 class BubbleTests(unittest.TestCase):
+    def test_bottom_dock(self):
+        for dpi in (1, 1.5, 2):
+            n = round(160*dpi)
+            for x in (0, 120, 460, 780, 920):
+                cfg = dock_after_drag(920+n, 720+n, (x, 720-round(35*dpi), n, n), dpi)
+                self.assertEqual(cfg["side"], "bottom")
+                self.assertEqual(facing(cfg), -1 if x<460 else 1)
+                self.assertEqual(dock_position(920+n, 720+n, n, cfg), (x, 720))
+                self.assertEqual(dock_position(1840+n, 800+n, n, cfg), (2*x, 800))
+
+    def test_return_to_sides(self):
+        for x, side, expected in ((180,"left",0),(740,"right",900)):
+            cfg = dock_after_drag(1000, 800, (x,350,100,100), 1)
+            self.assertEqual(cfg["side"], side)
+            self.assertEqual(dock_position(1000,800,100,cfg), (expected,350))
+            self.assertEqual(dock_position(1000,800,100,dict(side=side,y=1)), (expected,700))
+
     def test_shared_edge(self):
         for dpi in (1, 1.25, 1.5, 2):
             n = round(108*dpi)

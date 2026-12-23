@@ -6,7 +6,7 @@ from PySide6.QtWidgets import QApplication, QLabel
 from PySide6.QtGui import QWindow
 from PySide6.QtCore import QLockFile, Qt, QTimer, QRect, QEvent
 import observer as ui
-from child_hud import Hud
+from child_hud import Hud, dock_position
 from toolbar_tracker import Tracker
 
 root = Path(os.environ["LOCALAPPDATA"])/"CodexObserver"
@@ -135,11 +135,18 @@ class Embedded(ui.Panel):
             x,y=self.cfg["details_pos"]
             self.place(self,x,y,min(w,540),height)
             return
-        size=self.cfg["size"]
-        top=(h-size)*self.cfg["y"]
+        size=min(w,h,self.cfg["size"])
+        left,top=dock_position(w,h,size,self.cfg)
         margin=20
-        if self.cfg["side"]=="right" and top<48+height and top+size>48:
-            margin=min(size+8,max(0,w-self.minimumWidth()))
+        if left+size>w-560 and top<48+height and top+size>48:
+            if left>=self.minimumWidth()+8:
+                margin=w-left+8
+            elif w-left-size>=self.minimumWidth()+8:
+                margin=min(20,w-left-size-self.minimumWidth()-8)
+            elif self.cfg["side"]=="bottom" and top>=self.minimumSizeHint().height()+16:
+                height=min(height,top-16)
+                self.place(self,w-margin-540,8,min(w-margin,540),height)
+                return
         self.place(self,w-margin-540,48,min(w-margin,540),height)
     def open(self,index):
         self.until=0

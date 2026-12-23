@@ -91,7 +91,7 @@ class Panel(QWidget):
     def __init__(self,conf):
         super().__init__()
         self.conf=conf
-        self.cfg=dict(size=118,font=10,side="right",y=.82,sound=True,report=True,
+        self.cfg=dict(size=118,font=10,side="right",x=.5,y=.82,sound=True,report=True,
                       bar=True,photo="",say="今天已经用掉 {tokens} Token 啦！|{model} 正在陪你写代码。|上下文还够用吗？已用 {ctx_pct}%")
         try:
             saved=json.loads(conf.read_text("utf8"))

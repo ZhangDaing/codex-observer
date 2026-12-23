@@ -165,6 +165,29 @@ def draw_usage(p,scale,rows,total,dark):
     label(18,171,125,"本次会话累计",dim,12)
     label(130,171,176,total+" Token",fg,13,True,True)
 
+def dock_after_drag(W, B, pet, dpi):
+    """Prefer the bottom when released near it and otherwise dock to a side."""
+    x, y, n, _ = pet
+    dx, dy = max(0, W-n), max(0, B-n)
+    x, y = min(dx, max(0, x)), min(dy, max(0, y))
+    side = "left" if 2*x < dx else "right"
+    if dy-y <= max(round(36*dpi), round(n*.25)):
+        side = "bottom"
+    return dict(side=side, x=x/max(1, dx), y=y/max(1, dy))
+
+
+def dock_position(W, B, n, cfg):
+    if cfg["side"] == "bottom":
+        return round((W-n)*cfg.get("x", .5)), B-n
+    return (0 if cfg["side"]=="left" else W-n), int((B-n)*cfg.get("y", 1))
+
+
+def facing(cfg):
+    if cfg["side"] == "bottom":
+        return -1 if cfg.get("x", .5)<.5 else 1
+    return -1 if cfg["side"]=="left" else 1
+
+
 def bubble_rect(W,B,pet,dpi,content_height=204):
     """Choose the side using the full usage card, even for one-line captions."""
     x,y,n,_=pet
@@ -263,7 +286,7 @@ class Hud:
         panel.approval.slot.connect(self.set_slot)
         self.tapped=0
         self.flipped=0
-        self.facing=-1 if panel.cfg["side"]=="left" else 1
+        self.facing=facing(panel.cfg)
         self.flip_from=self.facing
         self.dragged=False
         self.animation=QTimer(panel)
@@ -339,10 +362,10 @@ class Hud:
                 w.ReleaseCapture()
                 i,j=w.GetCursorPos()
                 if self.dragged or abs(i-x)+abs(j-y)>5:
-                    a,b,n,_=self.pet.geom
                     _,_,width,height=w.GetClientRect(self.host)
-                    self.o.cfg.update(side="left" if a+n/2<width/2 else "right",y=b/max(1,height-n))
-                    self.face(-1 if self.o.cfg["side"]=="left" else 1)
+                    dpi=u.GetDpiForWindow(self.host)/96 or 1
+                    self.o.cfg.update(dock_after_drag(width,height,self.pet.geom,dpi))
+                    self.face(facing(self.o.cfg))
                     self.o.save()
                     self.update()
                     return
@@ -369,9 +392,7 @@ class Hud:
             return
         now=time.time()
         s=o.s
-        left=o.cfg["side"]=="left"
         n=min(W,B,round(o.cfg["size"]*dpi))
-        y=int((B-n)*o.cfg.get("y",1))
         pose=4 if now<self.poke else 2 if o.waiting() else 1 if s.status=="思考中" else 3 if 0<now-s.complete<10 else 0
         pm=o.photo if not o.photo.isNull() else o.frames[pose]
         flip=round(self.flip_scale(),3)
@@ -383,7 +404,7 @@ class Hud:
             p.scale(math.copysign(max(.045,abs(flip)),flip),1)
             p.translate(-n*.5,-n*.65)
             p.drawPixmap(0,0,n,n,pm)
-        px,py=self.pet.geom[:2] if self.drag else (0 if left else W-n,y)
+        px,py=self.pet.geom[:2] if self.drag else dock_position(W,B,n,o.cfg)
         self.pet.place(px,py,n,n,(pm.cacheKey(),flip,angle),sprite)
         for layer in reversed(self.layers):
             if layer.visible:
