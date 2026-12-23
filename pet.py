@@ -1,11 +1,11 @@
-"""The bundled GPT-Q set is shared with the MCP panel."""
+"""Load a local override or the bundled GPT-Q frames."""
 import os
 from pathlib import Path
 
 from PySide6.QtGui import QPixmap
 
 POSES = ("idle", "eat", "wait", "grin", "xd")
-DEFAULT_SKIN = Path(__file__).resolve().parent / "plugins" / "codex-observer" / "assets" / "gpt-q"
+DEFAULT_SKIN = Path(__file__).resolve().parent / "assets" / "gpt-q"
 
 
 def load_frames(*, custom=True):
@@ -16,4 +16,4 @@ def load_frames(*, custom=True):
         frames = [QPixmap(str(folder / (pose+".webp"))) for pose in POSES]
         if all(not frame.isNull() for frame in frames):
             return frames
-    raise RuntimeError("内置龙娘表情缺失，请检查 plugins/codex-observer/assets/gpt-q")
+    raise RuntimeError("内置龙娘表情缺失，请检查 assets/gpt-q")

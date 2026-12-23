@@ -2,8 +2,7 @@
 import os, sys, time, subprocess
 from pathlib import Path
 import win32gui as win
-import win32con as wc
-from PySide6.QtWidgets import QApplication, QPushButton, QCheckBox, QLabel
+from PySide6.QtWidgets import QApplication, QLabel
 from PySide6.QtGui import QWindow
 from PySide6.QtCore import QLockFile, Qt, QTimer, QRect, QEvent
 import observer as ui
@@ -24,8 +23,6 @@ def exception(kind,msg,tb):
 sys.excepthook=exception
 
 class Embedded(ui.Panel):
-    auto_dock=True
-    approval_type=Tracker
     def __init__(self,hwnd):
         self.host=hwnd
         self.mounted=False
@@ -38,27 +35,22 @@ class Embedded(ui.Panel):
         for child in self.title_area.findChildren(QLabel):
             child.setAttribute(Qt.WA_TransparentForMouseEvents)
         self.title_area.installEventFilter(self)
-        self.cfg["follow"]=True
-        note("GPT-Q sprites loaded")
-        for box in self.findChildren(QCheckBox):
-            if "跟随" in box.text():box.hide()
-        for btn in self.findChildren(QPushButton):
-            if btn.text()=="退出":btn.setText("退出挂件")
         self.tray.setToolTip("Codex Observer · 窗口内挂件")
-        for obj,name in [(self,"details")]:
-            obj.setWindowFlags(Qt.FramelessWindowHint | Qt.Tool |
-                               (Qt.WindowDoesNotAcceptFocus if obj is not self else Qt.WindowFlags()))
-            obj.setAttribute(Qt.WA_ShowWithoutActivating)
-            obj.setWindowTitle("Codex Observer - "+name)
-            obj.winId()
-            obj.windowHandle().setTransientParent(self.native)
-            handle=int(obj.winId())
-            note(f"{name} {handle} host={hwnd}")
-        self.hide()
+        self.setWindowFlags(Qt.FramelessWindowHint | Qt.Tool)
+        self.setAttribute(Qt.WA_ShowWithoutActivating)
+        self.setWindowTitle("Codex Observer - details")
+        handle=int(self.winId())
+        self.windowHandle().setTransientParent(self.native)
+        note(f"details {handle} host={hwnd}")
+        self.approval=Tracker()
+        self.approval.changed.connect(self.checked)
         self.hud=Hud(self)
         QApplication.instance().aboutToQuit.connect(self.hud.close)
         self.mounted=True
         self.check_buttons()
+        self.tracker_timer=QTimer(self)
+        self.tracker_timer.timeout.connect(self.check_buttons)
+        self.tracker_timer.start(6500)
         self.watch=QTimer(self)
         self.watch.timeout.connect(self.position)
         self.watch.start(100)
@@ -88,7 +80,8 @@ class Embedded(ui.Panel):
         if not win.IsWindow(self.host) or (root/"detach.request").exists():
             QApplication.quit();return
         if win.IsIconic(self.host) or not win.IsWindowVisible(self.host):
-            for widget in (self.pet,self.bar,self.bubble,self):widget.hide()
+            self.hide()
+            for layer in self.hud.layers:layer.hide()
             return
         if (root/"show.request").exists():
             (root/"show.request").unlink(missing_ok=True)
@@ -96,9 +89,9 @@ class Embedded(ui.Panel):
             self.activateWindow()
         g=self.area()
         w,h=g.width(),g.height()
-        self.win=(self.host,0,0,w,h)
         if w<300 or h<220:
-            for widget in (self.pet,self.bar,self.bubble,self):widget.hide()
+            self.hide()
+            for layer in self.hud.layers:layer.hide()
             return
         self.hud.update()
         if self.isVisible():self.dock()

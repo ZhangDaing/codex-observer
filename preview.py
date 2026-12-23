@@ -1,14 +1,12 @@
 """Render the README examples offline using built-in artwork and synthetic data."""
-import json
 import os
 from pathlib import Path
-import runpy
-import subprocess
-import sys
 from tempfile import TemporaryDirectory
 import time
 
 import observer as ui
+from PySide6.QtCore import QRect
+from PySide6.QtGui import QColor, QPainter
 from child_hud import draw_strip, draw_usage, usage_rows, bubble_rect
 
 
@@ -44,14 +42,14 @@ def hud(panel, s):
     items = (("上下文", ui.context(s), s.ctx/s.capacity), ("Token", ui.compact(s.total), None),
              ("5h", ui.left(a), None), ("每周", ui.left(b), None))
     surface = ui.QPixmap(864, 916)
-    surface.fill(ui.QColor("#1a1a1a"))
-    p = ui.QPainter(surface)
+    surface.fill(QColor("#1a1a1a"))
+    p = QPainter(surface)
     try:
         p.scale(2, 2)
-        p.setRenderHint(ui.QPainter.Antialiasing)
-        p.setRenderHint(ui.QPainter.SmoothPixmapTransform)
+        p.setRenderHint(QPainter.Antialiasing)
+        p.setRenderHint(QPainter.SmoothPixmapTransform)
         pet = (216, 234, 170, 170)
-        p.drawPixmap(ui.QRect(*pet), panel.pet.frames[0])
+        p.drawPixmap(QRect(*pet), panel.frames[0])
         x, y, _, _, scale = bubble_rect(386, 458, pet, 1)
         p.save()
         p.translate(x, y)
@@ -65,48 +63,16 @@ def hud(panel, s):
         raise OSError("Cannot save HUD preview")
 
 
-def dashboard(session, folder):
-    """Load the actual plugin HTML with a demo result, without invoking the MCP server."""
-    edge = Path(os.environ.get("ProgramFiles(x86)", "C:/Program Files (x86)")) / "Microsoft/Edge/Application/msedge.exe"
-    plugin = runpy.run_path(str(OUT/"plugins/codex-observer/server.py"))
-    page = plugin["dashboard"](custom=False)
-    usage = session.info["total_token_usage"]
-    stamp = "06-12 14:31"
-    data = dict(model=session.model, status=session.status, at=stamp, quotaAt=stamp,
-                sid="demo", total=session.total, turn=session.turn, used=session.ctx,
-                cap=session.capacity, inp=usage["input_tokens"], out=usage["output_tokens"],
-                cached=usage["cached_input_tokens"], reasoning=usage["reasoning_output_tokens"],
-                speed=round((usage["output_tokens"]-session.output)/session.seconds, 1))
-    for key, minutes, cost in (("short", 300, 3), ("week", 10080, 1)):
-        left, reset = session.rate[minutes]
-        data[key] = dict(left=left, reset=reset, cost=cost)
-    fixture = json.dumps(dict(structuredContent=data))
-    html = folder/"demo.html"
-    html.write_text(page.replace("</script>", "\napply("+fixture+");</script>"), encoding="utf8")
-    shot = folder/"dashboard.png"
-    subprocess.run([str(edge), "--headless", "--disable-gpu", "--no-first-run",
-                    "--disable-background-networking", "--hide-scrollbars",
-                    "--user-data-dir="+str(folder/"browser"), "--window-size=780,960",
-                    "--force-device-scale-factor=1", "--screenshot="+str(shot), html.as_uri()],
-                   creationflags=subprocess.CREATE_NO_WINDOW, check=True, timeout=45)
-    (OUT/"dashboard.png").write_bytes(shot.read_bytes())
-
-
 def main():
     os.environ["QT_SCALE_FACTOR"] = "1.5"
     app = ui.app = ui.QApplication([])
     app.setStyleSheet(ui.CSS)
     ui.Reader.run = lambda _: None
-    ui.Panel.position = lambda _: None
-    ui.Panel.auto_dock = True
     ui.Panel.custom_skins = False
     ui.QSystemTrayIcon.show = lambda _: None
     with TemporaryDirectory() as folder:
         panel = ui.Panel(Path(folder) / "preview.json")
         panel.setAttribute(ui.Qt.WA_DontShowOnScreen)
-        for button in panel.findChildren(ui.QPushButton):
-            if button.text() == "退出":
-                button.setText("退出挂件")
         session = demo()
         panel.receive(({"sample": session}, {"sample": "示例会话"}))
         panel.show()
@@ -124,8 +90,6 @@ def main():
         hud(panel, session)
         panel.reader.wait()
         panel.hide()
-        if "--dashboard" in sys.argv:
-            dashboard(session, Path(folder))
 
 
 if __name__ == "__main__":

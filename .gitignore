@@ -26,18 +26,12 @@ archived_sessions/
 *.key
 *.pfx
 *.webp
-!plugins/codex-observer/assets/gpt-q/idle.webp
-!plugins/codex-observer/assets/gpt-q/eat.webp
-!plugins/codex-observer/assets/gpt-q/grin.webp
-!plugins/codex-observer/assets/gpt-q/wait.webp
-!plugins/codex-observer/assets/gpt-q/xd.webp
+!assets/gpt-q/idle.webp
+!assets/gpt-q/eat.webp
+!assets/gpt-q/grin.webp
+!assets/gpt-q/wait.webp
+!assets/gpt-q/xd.webp
 skins/
 outputs/
 codex-clipboard-*
 *.html
-!plugins/codex-observer/panel.html
-
-# Tracked plugin manifests are intentionally public
-!.agents/plugins/marketplace.json
-!plugins/codex-observer/plugin.json
-!plugins/codex-observer/mcp.json
