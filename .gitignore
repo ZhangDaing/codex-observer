@@ -26,6 +26,11 @@ archived_sessions/
 *.key
 *.pfx
 *.webp
+!plugins/codex-observer/assets/gpt-q/idle.webp
+!plugins/codex-observer/assets/gpt-q/eat.webp
+!plugins/codex-observer/assets/gpt-q/grin.webp
+!plugins/codex-observer/assets/gpt-q/wait.webp
+!plugins/codex-observer/assets/gpt-q/xd.webp
 skins/
 outputs/
 codex-clipboard-*

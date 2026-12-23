@@ -4,7 +4,7 @@ from pathlib import Path
 import win32gui as win
 import win32con as wc
 from PySide6.QtWidgets import QApplication, QPushButton, QCheckBox, QLabel
-from PySide6.QtGui import QWindow, QIcon, QPixmap
+from PySide6.QtGui import QWindow
 from PySide6.QtCore import QLockFile, Qt, QTimer, QRect, QEvent
 import observer as ui
 from child_hud import Hud
@@ -39,17 +39,9 @@ class Embedded(ui.Panel):
             child.setAttribute(Qt.WA_TransparentForMouseEvents)
         self.title_area.installEventFilter(self)
         self.cfg["follow"]=True
-        skin=root/"skins"/"gpt-q"
-        images=[QPixmap(str(skin/(name+".webp"))) for name in ("idle","eat","wait","grin","xd")]
-        if all(not p.isNull() for p in images):
-            self.pet.frames[0]=images
-            self.setWindowIcon(QIcon(images[0]))
-            self.tray.setIcon(self.windowIcon())
-            self.findChildren(QLabel)[0].setPixmap(images[0].scaled(46,46,Qt.KeepAspectRatio,Qt.SmoothTransformation))
-            note("five WebP sprites loaded")
+        note("GPT-Q sprites loaded")
         for box in self.findChildren(QCheckBox):
             if "跟随" in box.text():box.hide()
-            if "紫藤" in box.text():box.setText("改用备用紫色小龙")
         for btn in self.findChildren(QPushButton):
             if btn.text()=="退出":btn.setText("退出挂件")
         self.tray.setToolTip("Codex Observer · 窗口内挂件")
@@ -197,4 +189,3 @@ if __name__=="__main__":
     panel.reader.wait()
     panel.approval.wait()
     note("detached")
-

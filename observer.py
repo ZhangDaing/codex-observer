@@ -9,7 +9,7 @@ from PySide6.QtCore import Qt,QTimer,QRect,QThread,Signal,QLockFile,QStandardPat
 from PySide6.QtGui import QPainter,QIcon,QPixmap,QTransform,QColor
 import win32gui,win32process,win32api,win32con
 from usage import Store,Session
-from pet import portrait
+from pet import load_frames
 from inspector import CSS, Overview, Conversation, Selector, label
 from chat import Transcript
 from html import escape
@@ -155,13 +155,13 @@ class Pet(QWidget):
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.drag=None
         self.poke=0
-        self.frames=[[portrait(i,v) for i in range(5)] for v in (False,True)]
+        self.frames=load_frames(custom=owner.custom_skins)
         self.setToolTip("左键 · 额度 / 台词 / 收起     右键 · 观察窗     拖动 · 贴边")
     def paintEvent(self,e):
         o=self.o
         t=time.time()
         pose=4 if t<self.poke else 2 if o.waiting() else 1 if o.s.status=="思考中" else 3 if 0<t-o.s.complete<10 else 0
-        pm=self.frames[int(o.cfg["violet"])][pose]
+        pm=self.frames[pose]
         if not o.photo.isNull(): pm=o.photo
         p=QPainter(self)
         p.setRenderHint(QPainter.SmoothPixmapTransform)
@@ -196,12 +196,15 @@ class Pet(QWidget):
 
 class Panel(QWidget):
     approval_type=Approval
+    custom_skins=True
     def __init__(self,conf):
         super().__init__()
         self.conf=conf
-        self.cfg=dict(size=118,font=10,side="right",y=.82,violet=False,sound=True,report=True,
+        self.cfg=dict(size=118,font=10,side="right",y=.82,sound=True,report=True,
                       follow=True,bar=True,photo="",say="今天已经用掉 {tokens} Token 啦！|{model} 正在陪你写代码。|上下文还够用吗？已用 {ctx_pct}%")
-        try:self.cfg.update(json.loads(conf.read_text("utf8")))
+        try:
+            saved=json.loads(conf.read_text("utf8"))
+            self.cfg.update({k:v for k,v in saved.items() if k in self.cfg or k=="details_pos"})
         except Exception:pass
         self.photo=QPixmap(self.cfg["photo"]) if self.cfg["photo"] else QPixmap()
         self.s=Session()
@@ -213,7 +216,7 @@ class Panel(QWidget):
         self.alert=False
         self.pet=Pet(self)
         self.setWindowTitle("Codex Observer   /   观察窗")
-        self.setWindowIcon(QIcon(self.pet.frames[0][0]))
+        self.setWindowIcon(QIcon(self.pet.frames[0]))
         self.setObjectName("panel")
         self.resize(540,740)
         self.setMinimumWidth(470)
@@ -224,7 +227,11 @@ class Panel(QWidget):
         title=QHBoxLayout(self.title_area)
         title.setContentsMargins(0,0,0,0)
         logo=QLabel()
-        logo.setPixmap(self.pet.frames[0][0].scaled(48,48,Qt.KeepAspectRatio,Qt.SmoothTransformation))
+        ratio=self.devicePixelRatioF()
+        pixels=round(48*ratio)
+        avatar=self.pet.frames[0].scaled(pixels,pixels,Qt.KeepAspectRatio,Qt.SmoothTransformation)
+        avatar.setDevicePixelRatio(ratio)
+        logo.setPixmap(avatar)
         title.addWidget(logo)
         title.addWidget(label("Codex Observer","title"))
         title.addStretch()
@@ -275,7 +282,7 @@ class Panel(QWidget):
         self.tabs.addTab(self.chat,"聊天")
         page=QWidget()
         v=QVBoxLayout(page)
-        for k,name in [("follow","跟随 Codex 窗口"),("bar","显示底部统计条"),("violet","紫藤配色（默认薄荷）"),("report","完成时播报本轮用量"),("sound","互动与确认提示音")]:
+        for k,name in [("follow","跟随 Codex 窗口"),("bar","显示底部统计条"),("report","完成时播报本轮用量"),("sound","互动与确认提示音")]:
             b=QCheckBox(name)
             b.setChecked(self.cfg[k])
             b.toggled.connect(lambda val,key=k:self.setopt(key,val))
@@ -497,4 +504,3 @@ if __name__=="__main__":
     panel.reader.requestInterruption()
     panel.reader.wait()
     panel.approval.wait()
-

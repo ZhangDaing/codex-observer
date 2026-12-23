@@ -1,28 +1,39 @@
-# Codex Observer · Codex 观察窗
+<h1 align="center">Codex Observer · 观察窗</h1>
 
-在 Codex 窗口里看 **5 小时和每周还剩多少额度、上下文已经用了多少、本轮消耗了多少 Token**。点击小龙查看用量，右键打开详情，还可以按关键词找回当前会话中的对话。
-
-第三方个人项目，与 OpenAI 无隶属关系。默认从本机 Codex 记录估算用量，无需填写 API Key。
-
+<p align="center"><strong>让白发龙娘陪你写代码，随时看清额度、上下文和本轮用量。</strong></p>
 <p align="center">
-  <img src="./hud.png" width="432" alt="Windows 桌宠、三条额度与上下文进度条，以及底部统计条">
+  <a href="#快速开始">快速开始</a>　·　
+  <a href="#龙娘的五种表情">五种表情</a>　·　
+  <a href="#常用操作">常用操作</a>　·　
+  <a href="#本地插件">本地插件</a>　·　
+  <a href="#数据与隐私">隐私</a>　·　
+  <a href="#参考来源与致谢">致谢</a>
 </p>
 
-*所有截图均使用虚构会话和内置角色。上图单独展示挂件，实际统计条位于权限和模型按钮之间。*
+<p align="center">
+  <a href="./hud.png"><img src="./hud.png" width="52%" alt="白发龙娘、用量气泡和输入框统计条"></a>
+  <a href="./preview.png"><img src="./preview.png" width="40%" alt="右键详情窗，包括额度进度、Token 统计和最近对话"></a>
+</p>
 
-## 选择运行方式
+<p align="center"><sub>左键看额度，右键看会话。点击图片可放大，所有预览均为模拟数据。</sub></p>
 
-| 想使用的功能 | 入口 | 运行条件 |
+在 Codex 写代码时，统计条会显示在权限与模型按钮之间。点一下龙娘，就能看到 **5 小时和每周额度还剩多少、何时重置、上下文用了多少**。想找回前几轮的讨论，可以直接在详情窗中搜索。
+
+第三方个人项目，与 OpenAI 无隶属关系。读取本机 Codex 记录，无需填写 API Key。Windows 挂件由你手动启动，关闭挂载的窗口后随之退出。
+
+## 快速开始
+
+| 想做什么 | 选择哪个入口 | 运行条件 |
 | --- | --- | --- |
-| 桌宠、输入框旁的统计条、聊天记录和用量详情 | [Windows 挂件](#windows-挂件) | Windows 10/11、Codex 桌面客户端、Python 3.11 |
-| 在对话中请求用量摘要，或在支持 MCP Apps 的宿主中打开面板 | [本地插件](#本地插件) | 支持插件的 Codex CLI、PATH 中的 Python 3.11+ |
-| 单独打开可跟随窗口的桌宠和统计窗 | [独立窗口](#独立窗口) | Windows 和与挂件相同的 Python 依赖 |
+| 在 Codex 窗口看到龙娘、统计条和聊天详情 | [Windows 挂件](#windows-挂件) | Windows 10/11、Codex 桌面端、Python 3.11 |
+| 在对话中请求用量摘要或交互面板 | [本地插件](#本地插件) | 支持插件的 Codex CLI、Python 3.11+ |
+| 在独立浮窗中看统计 | [独立窗口](#独立窗口) | 与 Windows 挂件共用依赖 |
 
-三个入口可以单独使用。只想在输入框旁看统计条，按下面的 Windows 挂件步骤操作即可。
+三个入口都能单独运行。只想用桌宠，完成下一节即可。
 
-## Windows 挂件
+### Windows 挂件
 
-先打开 Codex 桌面客户端，完成一次对话。然后在 PowerShell 中运行以下命令。已下载 ZIP 的用户可解压并进入项目根目录，跳过前两行。
+打开 Codex，完成一次对话。然后在 PowerShell 中运行下面的命令。已下载 ZIP 的用户可解压并进入项目根目录，跳过前两行。
 
 ```powershell
 git clone https://github.com/ZhangDaing/codex-observer.git
@@ -32,61 +43,76 @@ py -3.11 -m venv .venv
 .\.venv\Scripts\pythonw.exe embedded.py
 ```
 
-以后只需在项目根目录重复最后一行。再次启动会打开已有挂件的详情。启动失败时，改用 `.\.venv\Scripts\python.exe embedded.py` 查看错误。
+以后只需在项目根目录运行最后一行。已启动时，再次运行会打开详情。挂件不修改客户端文件，不注册开机启动，也不依赖 Codex++。
 
-挂件是手动启动的 Python 进程。它把桌宠和统计条挂在一个 Codex 窗口上，详情窗由该窗口管理。关闭所挂载的窗口后挂件会退出。项目不修改客户端文件，不注册开机启动，也不依赖 Codex++。
+## 龙娘的五种表情
 
-### 详情窗与聊天记录
+| 待机 | 思考中 | 等待确认 | 已完成 | 点击互动 |
+| :---: | :---: | :---: | :---: | :---: |
+| <img src="./plugins/codex-observer/assets/gpt-q/idle.webp" width="118" alt="待机"> | <img src="./plugins/codex-observer/assets/gpt-q/eat.webp" width="118" alt="思考中"> | <img src="./plugins/codex-observer/assets/gpt-q/wait.webp" width="118" alt="等待确认"> | <img src="./plugins/codex-observer/assets/gpt-q/grin.webp" width="118" alt="已完成"> | <img src="./plugins/codex-observer/assets/gpt-q/xd.webp" width="118" alt="点击互动"> |
 
-右键点击小龙查看用量和最近对话，点「全部对话」进入聊天页。两页跟随同一个会话选择器。
+Windows 挂件、独立窗口和插件面板共用这一套内置表情。首次启动无需另装皮肤。
 
-| 概览 | 聊天 |
-| :---: | :---: |
-| [![会话用量、额度和最近对话](./preview.png)](./preview.png) | [![可搜索的用户消息、进度及回复](./chat.png)](./chat.png) |
+<details>
+<summary>如何使用自己的图片</summary>
 
-### 常用操作
+Windows 详情窗的「设置」支持选择一张本机图片。若要保留五种表情，请将有权使用的透明 WebP 放在 `%LOCALAPPDATA%\CodexObserver\skins\gpt-q\`。建议每张 360 × 360 像素，单张不超过 128 KiB。
+
+按上表顺序命名为 `idle.webp`、`eat.webp`、`wait.webp`、`grin.webp`、`xd.webp`。重启后会优先使用完整的本机套图。要恢复默认，请清除单图设置，并将自定义套图移出该目录。
+
+插件会把选中的套图嵌入面板和导出文件。分享前请检查是否包含个人图片。
+
+</details>
+
+## 常用操作
 
 | 操作 | 效果 |
 | --- | --- |
-| 左键点击小龙 | 依次显示用量卡片、随机台词、收起。前两张卡片共用同一位置 |
-| 拖动小龙 | 靠左或靠右停放，跨过窗口中线时翻面 |
-| 右键点击小龙 | 展开或收起详情。收起后桌宠继续运行 |
-| 拖动详情窗顶部的标题栏 | 记住相对 Codex 窗口的位置。双击标题栏恢复自动贴边 |
-| 点击统计条 | 查看上下文估算、工具和文件引用及请求历史 |
-| 在概览中点击「全部对话」 | 搜索选中会话中的用户消息、Codex 回复和进度，图片显示占位符 |
-| 打开「每日统计」 | 查看最近 18 周的用量，选择日期及 7、14、30 天的统计范围 |
-| 选择「退出挂件」或托盘中的「退出」 | 结束挂件进程 |
+| 左键点龙娘 | 依次显示用量卡片、随机台词、收起气泡 |
+| 右键点龙娘 | 展开或收起详情窗。点「全部对话」可搜索所选会话 |
+| 左右拖动龙娘 | 贴在窗口两侧，跨过中线时翻面 |
+| 拖动详情窗标题栏 | 记住相对位置，双击标题栏恢复自动贴边 |
+| 点击统计条 | 查看上下文估算、工具及文件引用、请求历史 |
+| 打开「每日统计」 | 在 18 周热力图中选一天，查看近 7、14 或 30 天用量 |
+| 选择「退出挂件」 | 结束挂件进程，也可以从系统托盘退出 |
 
-**统计条找不到或显示不全**　先进入对话页，展开输入框所在窗口。挂件通过 Windows UI Automation 识别权限和模型按钮，正常情况下约每 140 毫秒复核一次坐标。输入框仍在时会尽量保留上次确认的位置。空间持续不足时会减少列数或隐藏。客户端布局、界面语言、显示缩放及无障碍支持都会影响定位。统计条无法为原生输入框预留空间，可在设置中关闭。
+### 会话与插件预览
 
-**会话与当前标签不一致**　自动模式选择最近写入的本地会话，排除自动审查。并行任务或多个窗口同时打开时，请用详情窗顶部的下拉框指定会话。首次载入大量历史记录可能需要一些时间。
+| Windows · 聊天搜索 | MCP Apps · 用量面板 |
+| :---: | :---: |
+| [![聊天页中的消息、进度和回复](./chat.png)](./chat.png) | [![插件面板中的额度和会话统计](./dashboard.png)](./dashboard.png) |
 
-### 更换表情
+<details>
+<summary>启动后没有显示，或统计条变窄了</summary>
 
-默认使用 [pet.py](./pet.py) 绘制的小龙。也可以在设置中选择一张本机图片，或把有权使用的五张透明 WebP 放在 `%LOCALAPPDATA%\CodexObserver\skins\gpt-q\` 下。建议每张 360 × 360 像素，单张不超过 128 KiB。五张齐全时启用整套表情。
+在项目根目录运行 `.\.venv\Scripts\python.exe embedded.py` 查看启动错误。挂件依赖 Windows UI Automation 定位权限和模型按钮，正常情况下约每 140 毫秒复核一次。客户端布局、界面语言、缩放和无障碍支持都会影响识别。
 
-| 待机 | 思考 | 等待确认 | 完成 | 点击 |
-| --- | --- | --- | --- | --- |
-| `idle.webp` | `eat.webp` | `wait.webp` | `grin.webp` | `xd.webp` |
+请进入对话页并适当加宽窗口。空间持续不足时，统计条会减少列数或暂时隐藏。挂件无法为输入框预留空间，可在设置中关闭统计条。
 
-Windows 挂件和下方的插件面板共用此路径。**启用插件面板或导出快照时，符合条件的皮肤会随 HTML 一起提供给宿主或写入导出文件。** 不要把含个人皮肤的快照当作演示文件分享。
+</details>
+
+<details>
+<summary>为什么看到的会话和当前标签不同</summary>
+
+自动模式选择最近写入的本地会话，排除自动审查。并行任务或多个窗口同时使用时，请在详情窗顶部指定会话。统计和聊天会同时切换，订阅额度仍取最近的账户快照。
+
+</details>
 
 ## 本地插件
 
-本入口只使用 Python 标准库。先确认 `python --version` 可用，再从仓库根目录安装本地市场和插件。
+本入口只使用 Python 标准库。先确认 `python --version` 可用，再从项目根目录运行下面的命令。
 
 ```powershell
 codex plugin marketplace add .
 codex plugin add codex-observer@observer-local
 ```
 
-打开新会话，输入「打开 Codex 观察窗」或「查看本周用量」。插件通过 `show_observer` 返回摘要。是否显示交互面板取决于宿主对 MCP Apps 的支持。这个入口不会启动 Windows 桌宠。
+在新会话输入「打开 Codex 观察窗」或「查看本周用量」。插件通过 `show_observer` 返回摘要。交互面板需要宿主支持 MCP Apps。安装插件不会启动 Windows 桌宠。
 
-<p align="center">
-  <img src="./dashboard.png" width="590" alt="MCP Apps 插件面板的统计条、挂件设置、额度卡片及会话统计">
-</p>
+<details>
+<summary>命令行摘要、离线快照与卸载</summary>
 
-无需安装插件也可以在项目根目录查看摘要，或生成一次性的本机 HTML 快照。导出文件名必须尚未存在。
+无需安装插件，也能在仓库根目录查看摘要或生成本机 HTML 快照。导出文件名必须尚未存在。
 
 ```powershell
 python plugins/codex-observer/server.py --summary
@@ -95,11 +121,13 @@ python plugins/codex-observer/server.py --export observer.html
 
 卸载插件可运行 `codex plugin remove codex-observer@observer-local`。
 
+</details>
+
 ## 独立窗口
 
-完成 Windows 依赖安装后，运行 `.\.venv\Scripts\pythonw.exe observer.py`。独立版使用单独的浮窗，统计条沿窗口边缘摆放，可在设置中关闭跟随。
+安装好 Windows 依赖后，运行 `.\.venv\Scripts\pythonw.exe observer.py`。独立版使用单独的浮窗，统计条沿窗口边缘摆放，可在设置中关闭跟随。
 
-如需自行构建独立版，在已激活项目虚拟环境的终端运行 `.\build.cmd`。脚本会先执行测试，然后生成 `dist\CodexObserver.exe`。此构建入口只打包独立版。
+如需自行构建，在已激活项目虚拟环境的终端运行 `.\build.cmd`。脚本先执行测试，再把独立版和五张默认表情打包为 `dist\CodexObserver.exe`。
 
 ## 数据与隐私
 
@@ -122,10 +150,12 @@ python plugins/codex-observer/server.py --export observer.html
 | [yunjuanyunshu114-byte / Antigravity Observer（反重力观察窗）](https://github.com/yunjuanyunshu114-byte/antigravity-observer) | 主要交互参考。输入框附近的统计条、五种表情、用量与台词切换、右键详情和每日热力图。其插件标识为 `gemini-neko-cockpit` |
 | [Minghou-Lei / Codex Context Used Meter](https://github.com/Minghou-Lei/codex-context-used-meter) | 在 Codex 输入区附近显示上下文占用的思路 |
 | [T7moris / GPT-Niang](https://github.com/T7moris/GPT-Niang) | GPT 娘额度挂件、窗口跟随和点击反馈的交互参考 |
-| [ZipZipPipe（胖次狐）](https://space.bilibili.com/4168597) | GPT 娘角色形象的创作来源，供个人皮肤设计参考 |
+| [ZipZipPipe（胖次狐）](https://space.bilibili.com/4168597) | GPT 娘角色形象的创作来源，为默认龙娘提供角色设计参考 |
 | [lmy414 / ai-chan-sheets](https://github.com/lmy414/ai-chan-sheets) · [HABAI182 / ai-girls-atlas](https://github.com/HABAI182/ai-girls-atlas) | 角色设定、表情资料和出处核对 |
 
-仓库随附的 Windows 角色由 [pet.py](./pet.py) 生成，插件面板的角色由 [panel.html](./plugins/codex-observer/panel.html) 中的 SVG 绘制。仓库未打包上述项目的角色图集、个人 WebP 皮肤或音效。引用链接仅用于说明来源，使用第三方素材前请核对对应作者的授权范围。
+默认的 [GPT-Q 五张表情](./plugins/codex-observer/assets/gpt-q) 由 GPT Image 根据用户提供的角色和表情参考生成，再转换为透明 WebP。感谢以上项目与创作者。仓库没有附带上游项目的原始立绘、皮肤包或音效。
+
+**角色与代码的授权范围分开。** 角色设定、参考美术及图中标识的相关权利归各自权利人所有。分发或商用前请单独核实素材授权。更换默认角色时，也请同步替换图标和文档截图。
 
 ## 开发与反馈
 

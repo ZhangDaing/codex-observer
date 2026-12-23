@@ -3,7 +3,7 @@
 *{box-sizing:border-box}body{margin:0;background:#f6f5fc;color:#292640;font:14px/1.55 "Segoe UI","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
 main{max-width:900px;margin:auto;padding:clamp(12px,3vw,30px)}header,nav,.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 header{background:linear-gradient(110deg,#2a2450,#544596);color:white;border-radius:22px;padding:12px 20px;overflow:hidden;position:relative;min-height:160px}
-header section{max-width:calc(100% - 120px);z-index:1}svg{position:absolute;right:0;bottom:-2px;width:clamp(126px,32%,170px)}
+header section{max-width:calc(100% - 120px);z-index:1}
 h1{font-size:clamp(19px,4vw,30px);line-height:1.2;margin:9px 0}header small{letter-spacing:2px;color:#dbd3ff}header span{color:#bef6e9}
 button,select{font:inherit;padding:7px 12px;border:1px solid #dedbed;border-radius:11px;background:white;color:#393360;cursor:pointer}button:hover,button.on{background:#6550bf;color:white}
 select{flex:1;min-width:80px}nav{margin:15px 0;gap:5px}nav button{border:0;background:transparent}.row{margin-top:14px}
@@ -14,7 +14,7 @@ meter{width:100%;height:15px;margin:6px 0}meter::-webkit-meter-bar{background:#e
 .list{overflow:auto;max-height:315px}.heat{display:grid;grid-template-rows:repeat(7,1fr);grid-auto-flow:column;gap:3px;margin:14px 0}.heat button{aspect-ratio:1;padding:0;border:none;border-radius:3px}.heat button:hover{outline:2px solid #4f388b}
 h3{margin:0 0 9px;font-size:15px}.gap{height:12px}#msg{font-size:12px;color:#7055b9;margin:8px 0}
 #pet{border:0;padding:0;position:absolute;right:0;bottom:0;width:clamp(118px,32%,158px);aspect-ratio:1;background:none;overflow:hidden;border-radius:0;transform-origin:bottom center;animation:breathe 3.6s ease-in-out infinite}
-#pet img,#pet svg{width:100%;height:100%;object-fit:contain;vertical-align:bottom}
+#pet img{width:100%;height:100%;object-fit:contain;vertical-align:bottom}
 #pet[data-pose=xd]{animation:poke .48s ease}
 #pet[data-pose=eat]{animation:breathe .55s ease-in-out infinite}
 #pet[data-pose=wait]{filter:drop-shadow(0 0 6px #ffcb73)}
@@ -27,26 +27,7 @@ details{margin-top:12px}summary{cursor:pointer;color:#5d4a97}label{display:inlin
 @media(max-width:390px){#bubble{max-width:66%;font-size:11px}header{padding:9px}header section{max-width:calc(100% - 110px);overflow-wrap:anywhere}}
 </style><main>
 <header><section><small>CODEX OBSERVER</small><h1>用量观察窗</h1><span id="status">正在连接本机会话</span><div id="model"></div></section>
-<button id="bubble" hidden></button><button id="pet" title="左键看额度、台词或收起，右键看概览" aria-label="摸摸 GPT 娘"><img hidden id="avatar" alt="GPT 娘"><svg viewBox="0 0 220 206" xmlns="http://www.w3.org/2000/svg" aria-label="白紫小龙 星芋" role="img">
-<defs><linearGradient id="h" x2="0" y2="1"><stop stop-color="#fff"/><stop offset=".58" stop-color="#f6f1ff"/><stop offset="1" stop-color="#c2a6ff"/></linearGradient>
-<linearGradient id="e" x2="0" y2="1"><stop stop-color="#231a49"/><stop offset=".65" stop-color="#8053dc"/><stop offset="1" stop-color="#d19fff"/></linearGradient>
-<g id="horn"><path fill="#aa84fa" d="M60 58Q12 49 41 5Q42 29 71 31Z"/><path fill="none" d="M34 27L48 23M41 44L57 33" stroke="#604590"/></g>
-<g id="eye"><path fill="url(#e)" d="M65 99Q80 90 92 104L90 121Q77 135 67 120Z"/><path d="M60 94Q71 104 74 96Q88 92 94 105" stroke-width="5" fill="#372754"/><circle fill="white" stroke="none" cx="74" cy="104" r="5"/><circle fill="#fff" cx="85" cy="117" r="2.5" stroke="none"/><ellipse stroke="none" fill="#ffbcca" cx="64" cy="130" rx="10" ry="4"/></g></defs>
-<circle cx="109" cy="110" r="88" fill="#ffffff15"/><g fill="#ffdf92"><path d="M17 43l3 10 10 3-10 3-3 10-3-10-10-3 10-3Z"/><path d="M200 12l3 9 9 3-9 3-3 9-3-9-9-3 9-3Z"/></g>
-<g stroke="#362956" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" fill="url(#h)">
-<path d="M34 90Q19 24 102 22Q182 6 186 88L197 159L182 150Q196 188 157 197H43Q14 176 31 136L16 145Z"/>
-<use href="#horn"/><use href="#horn" transform="translate(220) scale(-1 1)"/>
-<path fill="#fff2eb" d="M48 81Q29 150 110 154Q188 151 170 79Z"/>
-<use href="#eye"/><use href="#eye" transform="translate(220) scale(-1 1)"/>
-<path d="M102 132Q111 141 119 132" fill="none"/>
-<path d="M32 117Q16 41 95 24Q75 5 115 5Q103 12 109 22Q196 19 185 117L166 87L160 137Q141 109 151 74L130 92L118 62Q111 86 82 91L89 71L60 92L56 137L41 104Z"/>
-<path stroke="white" stroke-width="8" d="M61 61L68 55M79 49L83 48"/>
-<path fill="#a984fb" d="M158 54l5 12 14 5-14 4-5 14-5-14-13-4 13-5Z"/>
-<path fill="#594295" d="M53 204Q57 149 82 148L110 170L135 148Q166 146 169 204Z"/>
-<path d="M74 146L109 156L144 146L140 167L110 184L78 166Z"/>
-<path fill="#ffd991" d="M110 155l12 13-12 14-12-14Z"/>
-<path fill="#fff3ee" d="M51 195q-8-28 12-27q22 1 17 27ZM139 195q-4-28 17-27q20 1 14 27Z"/>
-</g></svg></button></header><button id="strip">正在读取统计…</button><details><summary>挂件设置</summary><label><input type="checkbox" id="live">每 8 秒刷新</label><label><input type="checkbox" id="sound">互动音效</label><label><input type="checkbox" id="report">完成播报</label><br><label for="phrase">随机台词 · 用 | 分隔，支持 {turn}、{ctx}、{model}、{tokens}</label><input type="text" id="phrase" maxlength="480"></details>
+<button id="bubble" hidden></button><button id="pet" title="左键看额度、台词或收起，右键看概览" aria-label="摸摸 GPT 娘"><img id="avatar" alt="GPT 娘" src="assets/gpt-q/idle.webp"></button></header><button id="strip">正在读取统计…</button><details><summary>挂件设置</summary><label><input type="checkbox" id="live">每 8 秒刷新</label><label><input type="checkbox" id="sound">互动音效</label><label><input type="checkbox" id="report">完成播报</label><br><label for="phrase">随机台词 · 用 | 分隔，支持 {turn}、{ctx}、{model}、{tokens}</label><input type="text" id="phrase" maxlength="480"></details>
 <div class="row"><select id="sessions" aria-label="会话"><option value="">自动 · 最近有活动的会话</option></select><button id="refresh">刷新</button></div>
 <nav id="nav"></nav><div id="msg" role="status"></div><div id="body"></div>
 <footer>本地日志估算 · 额度取最近快照，可能包含其他会话。上下文取最近请求，按活动时间选取会话。<br>缺失或过期的窗口显示为 —。点击刷新更新日志。</footer>
@@ -69,7 +50,7 @@ function paint(){
  const next=Date.now()<touched?'xd':d.status==='等待确认'?'wait':d.status==='思考中'?'eat':Date.now()<grinning?'grin':'idle'
  if(pet.dataset.pose!==next){
  pet.dataset.pose=pose=next
- if(skins[next]){$('avatar').src=skins[next];$('avatar').hidden=false;pet.querySelector('svg').style.display='none'}
+ if(skins[next]){$('avatar').src=skins[next]}
  }
 }
 function say(text,seconds,num=1){

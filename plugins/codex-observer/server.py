@@ -9,17 +9,32 @@ URI="ui://codex-observer/dashboard-v3.html"
 MIME="text/html;profile=mcp-app"
 ROOT=Path(__file__).parent
 import base64,os
-def dashboard():
-    folder=Path(os.environ.get("LOCALAPPDATA",Path.home()))/"CodexObserver"/"skins"/"gpt-q"
-    images={}
-    for name in ("idle","eat","grin","wait","xd"):
+POSES = ("idle", "eat", "wait", "grin", "xd")
+
+
+def read_skin(folder):
+    images = {}
+    for name in POSES:
         try:
-            with (folder/(name+".webp")).open("rb") as f:
-                raw=f.read(131073)
-            if len(raw)<=131072 and raw[:4]==b"RIFF" and raw[8:12]==b"WEBP":
-                images[name]="data:image/webp;base64,"+base64.b64encode(raw).decode("ascii")
-        except OSError: pass
-    return (ROOT/"panel.html").read_text("utf8").replace("/*SKINS*/{}",json.dumps(images if len(images)==5 else {}))
+            with (folder / (name+".webp")).open("rb") as f:
+                raw = f.read(131073)
+        except OSError:
+            return {}
+        if len(raw)>131072 or raw[:4]!=b"RIFF" or raw[8:12]!=b"WEBP":
+            return {}
+        images[name] = "data:image/webp;base64," + base64.b64encode(raw).decode("ascii")
+    return images
+
+
+def dashboard(custom=True):
+    images = {}
+    if custom and os.environ.get("LOCALAPPDATA"):
+        images = read_skin(Path(os.environ["LOCALAPPDATA"])/"CodexObserver"/"skins"/"gpt-q")
+    if not images:
+        images = read_skin(ROOT/"assets"/"gpt-q")
+    page = (ROOT/"panel.html").read_text("utf8")
+    return page.replace(' src="assets/gpt-q/idle.webp"', '').replace("/*SKINS*/{}", json.dumps(images))
+
 
 db=Store()
 TOOL={"name":"show_observer","description":"Open local Codex usage, context and quota dashboard. Uses recent activity, not active tab.","inputSchema":{"type":"object","properties":{"session":{"type":"string","maxLength":12}},"additionalProperties":False},"annotations":{"readOnlyHint":True,"destructiveHint":False,"openWorldHint":False,"idempotentHint":True},"_meta":{"ui":{"resourceUri":URI,"visibility":["model","app"]},"openai/ui":{"entrypoints":[{"type":"global"}]}}}
@@ -84,4 +99,3 @@ if __name__=="__main__":
         except KeyError:res["error"]={"code":-32601,"message":"Unknown method or target"}
         except Exception:res["error"]={"code":-32603,"message":"Unable to read local statistics"}
         print(json.dumps(res),flush=True)
-

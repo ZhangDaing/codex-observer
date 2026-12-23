@@ -373,7 +373,7 @@ class Hud:
         n=min(W,B,round(o.cfg["size"]*dpi))
         y=int((B-n)*o.cfg.get("y",1))
         pose=4 if now<self.poke else 2 if o.waiting() else 1 if s.status=="思考中" else 3 if 0<now-s.complete<10 else 0
-        pm=o.photo if not o.photo.isNull() else o.pet.frames[int(o.cfg["violet"])][pose]
+        pm=o.photo if not o.photo.isNull() else o.pet.frames[pose]
         flip=round(self.flip_scale(),3)
         phase=min(1.,(time.perf_counter()-self.tapped)/.16)
         angle=round(3.8*math.sin(phase*math.tau)*(1-phase),2)
@@ -441,5 +441,3 @@ class Hud:
                 p.setPen(QColor(fg))
                 p.drawText(QRectF(18,0,288,lines_height),flags,txt)
             self.bubble.place(bx,by,width,height,(txt,dark),text)
-
-

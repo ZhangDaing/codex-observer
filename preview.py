@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+import runpy
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -42,21 +43,21 @@ def hud(panel, s):
     a, b = s.rate[300], s.rate[10080]
     items = (("上下文", ui.context(s), s.ctx/s.capacity), ("Token", ui.compact(s.total), None),
              ("5h", ui.left(a), None), ("每周", ui.left(b), None))
-    surface = ui.QPixmap(864, 788)
+    surface = ui.QPixmap(864, 916)
     surface.fill(ui.QColor("#1a1a1a"))
     p = ui.QPainter(surface)
     try:
         p.scale(2, 2)
         p.setRenderHint(ui.QPainter.Antialiasing)
         p.setRenderHint(ui.QPainter.SmoothPixmapTransform)
-        pet = (276, 234, 110, 110)
-        p.drawPixmap(ui.QRect(*pet), panel.pet.frames[0][0])
-        x, y, _, _, scale = bubble_rect(386, 394, pet, 1)
+        pet = (216, 234, 170, 170)
+        p.drawPixmap(ui.QRect(*pet), panel.pet.frames[0])
+        x, y, _, _, scale = bubble_rect(386, 458, pet, 1)
         p.save()
         p.translate(x, y)
         draw_usage(p, scale, usage_rows(s, a, b), ui.compact(s.total), True)
         p.restore()
-        p.translate(22, 354)
+        p.translate(22, 418)
         draw_strip(p, 388, 24, 1, items, (26, 26, 26), False)
     finally:
         p.end()
@@ -67,7 +68,8 @@ def hud(panel, s):
 def dashboard(session, folder):
     """Load the actual plugin HTML with a demo result, without invoking the MCP server."""
     edge = Path(os.environ.get("ProgramFiles(x86)", "C:/Program Files (x86)")) / "Microsoft/Edge/Application/msedge.exe"
-    page = (OUT/"plugins/codex-observer/panel.html").read_text(encoding="utf8")
+    plugin = runpy.run_path(str(OUT/"plugins/codex-observer/server.py"))
+    page = plugin["dashboard"](custom=False)
     usage = session.info["total_token_usage"]
     stamp = "06-12 14:31"
     data = dict(model=session.model, status=session.status, at=stamp, quotaAt=stamp,
@@ -97,13 +99,11 @@ def main():
     ui.Reader.run = lambda _: None
     ui.Panel.position = lambda _: None
     ui.Panel.auto_dock = True
+    ui.Panel.custom_skins = False
     ui.QSystemTrayIcon.show = lambda _: None
     with TemporaryDirectory() as folder:
         panel = ui.Panel(Path(folder) / "preview.json")
         panel.setAttribute(ui.Qt.WA_DontShowOnScreen)
-        logo = panel.pet.frames[0][0].scaled(72, 72, ui.Qt.KeepAspectRatio, ui.Qt.SmoothTransformation)
-        logo.setDevicePixelRatio(1.5)
-        panel.title_area.findChild(ui.QLabel).setPixmap(logo)
         for button in panel.findChildren(ui.QPushButton):
             if button.text() == "退出":
                 button.setText("退出挂件")
