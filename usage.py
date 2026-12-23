@@ -2,9 +2,50 @@
 import json, os, sqlite3, time, re
 from pathlib import Path
 from collections import Counter
+from contextlib import closing
 from datetime import datetime
 
 HOME = Path(os.environ.get("CODEX_HOME", Path.home()/".codex"))
+
+def desktop_thread(home=HOME):
+    """None means unavailable, an empty string means a non-local page."""
+    try:
+        uri=(home/".codex-global-state.sqlite").as_uri()+"?mode=ro"
+        with closing(sqlite3.connect(uri,uri=True,timeout=.04)) as con:
+            row=con.execute("SELECT value FROM settings WHERE key='desktop-last-route-v1'").fetchone()
+        if not row:return None
+        route=json.loads(row[0])["route"]
+        match=re.fullmatch(r"/local/([0-9a-fA-F-]{36})/?(?:[?#].*)?",route)
+        return match[1].lower() if match else ""
+    except (sqlite3.Error,OSError,ValueError,TypeError,KeyError):
+        return None
+
+def thread_key(route,title,titles):
+    """The desktop route is shared. Prefer a unique title in the attached window."""
+    if title and titles.get(route)!=title:
+        matches=[key for key,name in titles.items() if name==title]
+        if len(matches)==1:return matches[0]
+        if matches:return None
+    return route or None
+
+def thread_titles(home=HOME):
+    titles={}
+    try:
+        db=max(home.glob("state_*.sqlite"),key=lambda p:p.stat().st_mtime)
+        with closing(sqlite3.connect(db.as_uri()+"?mode=ro",uri=True,timeout=.2)) as con:
+            titles.update((i,title or "") for i,title in con.execute("select id,title from threads"))
+    except (sqlite3.Error,ValueError,OSError):pass
+    # The app's displayed name can differ from the first message in state_*.sqlite.
+    try:
+        with (home/"session_index.jsonl").open("rb") as stream:
+            for line in stream:
+                try:
+                    row=json.loads(line)
+                    name=row.get("thread_name")
+                    if isinstance(name,str) and name:titles[row["id"]]=name
+                except (ValueError,KeyError,TypeError,AttributeError):continue
+    except OSError:pass
+    return titles
 
 def windows(limits):
     out = {}
@@ -102,20 +143,15 @@ class Store:
     def __init__(self):
         self.data,self.titles={},{}
         self.scan=0
-    def read(self):
-        if time.time()-self.scan>12:
+    def read(self,refresh=False):
+        if refresh or time.time()-self.scan>12:
             paths={}
             for folder in ("sessions","archived_sessions"):
                 for path in (HOME/folder).rglob("rollout-*.jsonl"):
                     paths[path.stem[-36:]]=path
             self.paths=paths
             self.scan=time.time()
-            try:
-                db=max(HOME.glob("state_*.sqlite"),key=lambda p:p.stat().st_mtime)
-                con=sqlite3.connect(db.as_uri()+"?mode=ro",uri=True,timeout=.2)
-                self.titles={i:(title or "").split("\n")[0][:56] for i,title in con.execute("select id,title from threads")}
-                con.close()
-            except (sqlite3.Error,ValueError,OSError): pass
+            self.titles=thread_titles()
         for i,path in self.paths.items():
             try: self.data.setdefault(i,Session()).update(path)
             except OSError: continue

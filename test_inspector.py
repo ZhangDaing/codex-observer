@@ -99,6 +99,15 @@ class BubbleTests(unittest.TestCase):
 
 @unittest.skipUnless(sys.platform == "win32", "Windows toolbar")
 class SlotTests(unittest.TestCase):
+    def test_unavailable_pixel(self):
+        import child_hud as hud
+        from unittest.mock import patch
+        with patch.object(hud.w, "GetDC", return_value=30), \
+             patch.object(hud.w, "GetPixel", side_effect=hud.w.error("Pixel unavailable")), \
+             patch.object(hud.w, "ReleaseDC") as release:
+            self.assertIsNone(hud.sample_color((0,0)))
+            release.assert_called_once_with(0,30)
+
     def setUp(self):
         self.slot = StableSlot()
         self.slot.observe((480, 437, 38, 1549))

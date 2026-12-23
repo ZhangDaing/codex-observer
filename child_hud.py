@@ -211,6 +211,18 @@ def bubble_rect(W,B,pet,dpi,content_height=204):
     return bx,by,width,height,scale
 
 
+def sample_color(pos):
+    """A pixel may be unavailable during a display transition. Keep the last color."""
+    try:
+        dc=w.GetDC(0)
+        try:
+            return w.GetPixel(dc,*pos)
+        finally:
+            w.ReleaseDC(0,dc)
+    except w.error:
+        return None
+
+
 def caption_layout(txt):
     flags=Qt.AlignCenter|Qt.TextWrapAnywhere
     metrics=QFontMetricsF(font(13))
@@ -424,15 +436,13 @@ class Hud:
                 self.sample_at=now+1
                 pos=w.ClientToScreen(self.host,(max(0,x-4),ybar+height//2))
                 if w.GetAncestor(w.WindowFromPoint(pos),2)==self.host:
-                    dc=w.GetDC(0)
-                    try:
-                        rgb=w.GetPixel(dc,*pos)
+                    rgb=sample_color(pos)
+                    if rgb is not None:
                         pixel=tuple((rgb>>shift)&255 for shift in (0,8,16))
                         if 0<=rgb<=0xffffff and max(pixel)-min(pixel)<20 and pixel!=(25,24,25):
                             if pixel==self.pending_bg or not self.bar.visible:
                                 self.bg=pixel
                             self.pending_bg=pixel
-                    finally:w.ReleaseDC(0,dc)
             hover=w.WindowFromPoint(w.GetCursorPos())==self.bar.h
             self.bar.place(x,ybar,width,height,(items,self.bg,hover),
                            lambda p:draw_strip(p,width,height,scale,items,self.bg,hover))

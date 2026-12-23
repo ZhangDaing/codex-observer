@@ -44,6 +44,7 @@ class Embedded(ui.Panel):
         note(f"details {handle} host={hwnd}")
         self.approval=Tracker()
         self.approval.changed.connect(self.checked)
+        self.approval.title.connect(self.follow_title)
         self.hud=Hud(self)
         QApplication.instance().aboutToQuit.connect(self.hud.close)
         self.mounted=True

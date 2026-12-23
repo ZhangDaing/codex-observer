@@ -8,7 +8,7 @@ from PySide6.QtWidgets import (QApplication,QWidget,QLabel,QPushButton,QVBoxLayo
 from PySide6.QtCore import Qt,QTimer,QThread,Signal
 from PySide6.QtGui import QIcon,QPixmap
 import win32gui,win32process,win32api
-from usage import Store,Session
+from usage import Store,Session,desktop_thread,thread_key
 from pet import load_frames
 from inspector import CSS, Overview, Conversation, Selector, label
 from chat import Transcript
@@ -63,13 +63,21 @@ class Reader(QThread):
         active=None
         db=Store()
         last=None
+        route=None
+        next_read=0
         while not self.isInterruptionRequested():
             try:
-                data={k:s for k,s in db.read().items() if s.model!="codex-auto-review"}
-                stamp=[(k,v.stamp) for k,v in data.items()]
-                if last!=stamp:
-                    self.ready.emit((deepcopy(data),db.titles))
-                    last=stamp
+                current=desktop_thread()
+                if current is None:current=route
+                if current!=route or time.monotonic()>=next_read:
+                    refresh=bool(current and current not in db.data)
+                    data={k:s for k,s in db.read(refresh).items() if s.model!="codex-auto-review"}
+                    stamp=(current,db.titles,[(k,v.stamp) for k,v in data.items()])
+                    if last!=stamp:
+                        self.ready.emit((deepcopy(data),db.titles,current))
+                        last=stamp
+                    route=current
+                    next_read=time.monotonic()+1.4
             except Exception: self.ready.emit(None)
             selection=self.selection
             if selection!=active:
@@ -82,7 +90,7 @@ class Reader(QThread):
                 except OSError:
                     self.messages.emit(active,())
                     transcript=Transcript()
-            for _ in range(14):
+            for _ in range(4):
                 if self.isInterruptionRequested() or self.selection!=active:break
                 self.msleep(100)
 
@@ -100,6 +108,9 @@ class Panel(QWidget):
         self.photo=QPixmap(self.cfg["photo"]) if self.cfg["photo"] else QPixmap()
         self.s=Session()
         self.data={}
+        self.titles={}
+        self.route=self.following=None
+        self.window_title=""
         self.until=0
         self.stage=0
         self.caption=""
@@ -268,14 +279,15 @@ class Panel(QWidget):
     def receive(self,result):
         if result is None:
             self.note.setText("读取失败，正在重试");return
-        self.data,titles=result
+        self.data,self.titles,self.route=result
         if not self.choose.view().isVisible():
             prev=self.choose.currentData()
             self.choose.blockSignals(True)
             self.choose.clear()
-            self.choose.addItem("自动  ·  最近有活动的会话",None)
+            self.choose.addItem("自动  ·  跟随当前会话",None)
             for key in sorted(self.data,key=lambda k:-self.data[k].last):
-                self.choose.addItem((titles.get(key) or key[:8])+"   ·   "+key[:6],key)
+                name=(self.titles.get(key) or key[:8]).split("\n")[0][:56]
+                self.choose.addItem(name+"   ·   "+key[-6:],key)
             if prev:self.choose.setCurrentIndex(max(0,self.choose.findData(prev)))
             self.choose.blockSignals(False)
         self.select()
@@ -298,8 +310,19 @@ class Panel(QWidget):
     def warn(self):
         self.say("需要你确认  ·  请查看 Codex 窗口",4)
         if self.cfg["sound"]:app.beep()
+    def follow_title(self,title):
+        self.window_title=title
+        if not self.choose.currentData():self.select()
     def select(self):
-        self.s=self.data.get(self.choose.currentData()) or max(self.data.values(),key=lambda s:s.last,default=Session())
+        manual=self.choose.currentData()
+        key=manual or thread_key(self.route,self.window_title,self.titles)
+        if self.following and self.following!=key and not self.caption.startswith("5h  "):
+            self.until=0
+        self.following=key
+        self.s=self.data.get(key) or Session()
+        if not manual and self.choose.count():
+            name=(self.titles.get(key) or (key[-6:] if key else "")).split("\n")[0][:56]
+            self.choose.setItemText(0,"自动  ·  "+(name if key in self.data else "等待当前会话"))
         self.render()
     def days(self,day):
         self.selected=day
@@ -316,7 +339,7 @@ class Panel(QWidget):
         self.summary=f"◉  {context(s)}   ·   {compact(s.total)} T    |    5h  {left(a)}    周  {left(b)}"
         self.sync_chat()
         self.over.refresh(s,a,b,"等待确认" if self.waiting() else s.status,compact,turn)
-        self.note.setText(f"{len(self.data)} 个本地会话   ·   最新活动 "+(datetime.fromtimestamp(s.last).strftime("%m-%d %H:%M:%S") if s.last else "—"))
+        self.note.setText(f"{len(self.data)} 个本地会话   ·   会话更新 "+(datetime.fromtimestamp(s.last).strftime("%m-%d %H:%M:%S") if s.last else "等待匹配，可手动选择会话"))
         detail=f"<h3>上下文已用　{context(s)}</h3>{compact(s.ctx)} / {compact(s.capacity)} Token　·　压缩 {s.compact} 次"
         detail+="<h3>上次压缩后的可见内容 · 字符估算</h3>"
         for name,counts in [("",s.parts),("工具及技能引用 · 次数",s.tools),("命令或参数提及的文件",s.files)]:

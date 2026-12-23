@@ -31,8 +31,17 @@ def rect(element):
     return r.left, r.top, r.right, r.bottom
 
 
+def chat_title(root,api,toolbar,button):
+    bar=root.FindFirst(api.TreeScope_Descendants,toolbar)
+    if bar and (bar.CurrentName or "").casefold() in ("聊天工具栏","chat toolbar","thread toolbar","conversation toolbar"):
+        node=bar.FindFirst(api.TreeScope_Descendants,button)
+        if node and not node.CurrentIsOffscreen:return node.CurrentName or ""
+    return ""
+
+
 class Tracker(QThread):
     changed = Signal(bool)
+    title = Signal(str)
     slot = Signal(int,int,int,int)
 
     def __init__(self):
@@ -49,6 +58,9 @@ class Tracker(QThread):
             comtypes.CoUninitialize()
 
     def track(self, client, api):
+        toolbar = client.CreatePropertyCondition(api.UIA_ControlTypePropertyId, api.UIA_ToolBarControlTypeId)
+        last_title = None
+        title_at = 0
         button = client.CreatePropertyCondition(api.UIA_ControlTypePropertyId, api.UIA_ButtonControlTypeId)
         edit = client.CreatePropertyCondition(api.UIA_ControlTypePropertyId, api.UIA_EditControlTypeId)
         root = pair = None
@@ -66,6 +78,15 @@ class Tracker(QThread):
                     root = client.ElementFromHandle(self.handle)
                 bounds = rect(root)
                 now = time.monotonic()
+                if now >= title_at:
+                    title_at=now+.45
+                    try:
+                        title=chat_title(root,api,toolbar,button)
+                        if title!=last_title:
+                            self.title.emit(title)
+                            last_title=title
+                    except ERRORS:
+                        pass
                 if pair is None or now >= scan_at:
                     nodes = root.FindAll(api.TreeScope_Descendants, button)
                     permissions, models = [], []

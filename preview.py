@@ -74,7 +74,7 @@ def main():
         panel = ui.Panel(Path(folder) / "preview.json")
         panel.setAttribute(ui.Qt.WA_DontShowOnScreen)
         session = demo()
-        panel.receive(({"sample": session}, {"sample": "示例会话"}))
+        panel.receive(({"sample": session}, {"sample": "示例会话"}, "sample"))
         panel.show()
         app.processEvents()
         panel.over.summarize(MESSAGES)
