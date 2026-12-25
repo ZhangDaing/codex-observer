@@ -61,11 +61,11 @@ def turn(s):
 
 
 COMBO_LINES = (
-    "呜哇别一直戳龙角啦！(＞﹏＜)",
-    "再摸头发要炸毛咯…好吧允许你再摸一下下~",
-    "哼哼，戳我也不会凭空变出额度啦！(๑>؂<๑)",
-    "乖啦乖啦，龙娘给你加满写代码 buff！✦",
-    "嘿嘿被你摸开心了，祝你一次跑通测试！♥",
+    "呜哇别戳龙角啦！(＞﹏＜)",
+    "再摸要炸毛咯~",
+    "戳我也不多送额度啦！",
+    "摸头加满 buff！✦",
+    "嘿嘿，祝一次过测！♥",
 )
 
 
@@ -101,30 +101,30 @@ def smart_line(s, a, b, cfg, today_total=0, streak=0, combo=0, now=None):
     if cfg.get("smart_lines", True):
         ratio = s.ctx_ratio
         if ratio is not None and ratio >= 0.85:
-            pool.append(("上下文已经 {ctx_pct}% 啦，龙娘快装不下咯，建议压缩或新开会话~", "warn"))
+            pool.append(("上下文 {ctx_pct}% 啦，快装不下咯~", "warn"))
         if a and a[0] < 20 and (not a[1] or a[1] > time.time()):
-            pool.append(("5 小时额度只剩 {quota_5h}% 啦，慢慢吃省着点用喔…", "alert"))
+            pool.append(("5h 只剩 {quota_5h}% 啦，省着点吃~", "alert"))
         if s.status == "思考中":
             if s.last_tool:
-                pool.append(("嚼嚼嚼…正在处理 {tool}，已经思考 {elapsed} 啦！", "chat"))
+                pool.append(("嚼嚼嚼…正在啃 {tool} ({elapsed})", "chat"))
             else:
-                pool.append(("嚼嚼嚼…{model} 正在认真思考，已耗时 {elapsed} ✦", "chat"))
+                pool.append(("嚼嚼嚼…思考 {elapsed} 啦 ✦", "chat"))
         if hit is not None and hit >= 0.78:
-            pool.append(("缓存命中率 {cache_hit}，帮主人省了好多 Token 耶！✦", "done"))
+            pool.append(("缓存命中 {cache_hit}，超省 Token！✦", "done"))
         if streak >= 3:
-            pool.append(("已经连续 {streak} 天和龙娘一起写代码啦，今天也加油！✦", "done"))
+            pool.append(("连续 {streak} 天一起写代码啦！✦", "done"))
         if dt.hour >= 23 or dt.hour < 5:
-            pool.append(("夜深啦还在写代码，龙娘陪着你，别忘了早点休息喔~", "chat"))
+            pool.append(("这么晚啦，注意休息喔~", "chat"))
         elif 6 <= dt.hour <= 9:
-            pool.append(("早安！新的一天元气满满，今天已用 {today_tokens} Token~", "chat"))
+            pool.append(("早安！今日已用 {today_tokens} ✦", "chat"))
         if today_total > 0:
-            pool.append(("今天已经一起消耗了 {today_tokens} Token 啦，{model} 干活还顺手吗？", "chat"))
+            pool.append(("今日已啃 {today_tokens} Token~", "chat"))
 
     custom = [(line.strip(), "chat") for line in cfg.get("say", "").split("|") if line.strip()]
     if pool and custom:
         candidates = pool if random.random() < 0.65 else custom
     else:
-        candidates = pool or custom or [("龙娘正在认真盯着额度与上下文喔！✦", "chat")]
+        candidates = pool or custom or [("龙娘盯梢中！✦", "chat")]
     tpl, mood = random.choice(candidates)
     return render_tpl(tpl), mood
 
@@ -208,7 +208,7 @@ class Panel(QWidget):
             size=118, font=10, side="right", x=.5, y=.82,
             sound=True, report=True, bar=True, animate=True,
             ctx_warn=True, smart_lines=True, photo="",
-            say="今天已经用掉 {today_tokens} Token 啦！|{model} 正在陪你写代码，缓存命中 {cache_hit}。|上下文还够用吗？已用 {ctx_pct}%",
+            say="今日已用 {today_tokens} Token~|缓存命中 {cache_hit}，真省！|上下文 {ctx_pct}%，还够用吗？",
         )
         try:
             saved = json.loads(conf.read_text("utf8"))
@@ -465,7 +465,7 @@ class Panel(QWidget):
     def checked(self, found):
         if found and not self.alert:
             self.warn()
-        if self.alert and not found and "需要你确认" in self.caption:
+        if self.alert and not found and (self.mood == "alert" or "确认" in self.caption):
             self.until = 0
         self.alert = found
 
@@ -669,10 +669,7 @@ class Panel(QWidget):
             if warn_key not in self.warned_ctx:
                 self.warned_ctx.add(warn_key)
                 if not self.waiting() and time.time() >= self.until:
-                    self.say(
-                        f"上下文已达 {context(s)}（{compact(s.ctx)} / {compact(s.capacity)}）\n建议适时压缩或新开会话喔~",
-                        8, 2, mood="warn",
-                    )
+                    self.say(f"上下文已达 {context(s)}，快装不下咯~", 7, 2, mood="warn")
         peak = max(self.count.values(), default=1) or 1
         self.cell_colors = {}
         for day, b in self.cells.items():
@@ -695,7 +692,7 @@ class Panel(QWidget):
         self.kpis["streak"].setText(f"{streak} 天")
 
     def warn(self):
-        hint = f"需要你确认（{self.s.pending_tool}）" if self.s.pending_tool else "需要你确认  ·  请查看 Codex 窗口"
+        hint = f"等你确认喔（{self.s.pending_tool}）" if self.s.pending_tool else "等你确认喔 · 看看窗口~"
         self.say(hint, 5, 2, mood="alert")
         if self.cfg["sound"] and _app():
             _app().beep()

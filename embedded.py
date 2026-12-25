@@ -56,7 +56,7 @@ class Embedded(ui.Panel):
         self.watch.timeout.connect(self.position)
         self.watch.start(100)
         self.position()
-        self.say("龙娘就位！✦ 左键看用量或摸头  ·  右键展开观察窗",5,stage=0,mood="chat")
+        self.say("龙娘就位！✦ 左键看额度 · 右键开详情",5,stage=0,mood="chat")
     def check_buttons(self):
         if self.mounted and not self.approval.isRunning() and win.IsWindow(self.host) and not win.IsIconic(self.host):
             self.approval.handle=self.host
