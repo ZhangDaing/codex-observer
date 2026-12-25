@@ -19,6 +19,7 @@ from inspector import (
 )
 from child_hud import format_duration
 from chat import Transcript
+import sound as sfx
 from copy import deepcopy
 
 app = None
@@ -206,7 +207,7 @@ class Panel(QWidget):
         self.conf = conf
         self.cfg = dict(
             size=118, font=10, side="right", x=.5, y=.82,
-            sound=True, report=True, bar=True, animate=True,
+            sound=True, sound_pack="soft", report=True, bar=True, animate=True,
             ctx_warn=True, smart_lines=True, photo="",
             say="今日已用 {today_tokens} Token~|缓存命中 {cache_hit}，真省！|上下文 {ctx_pct}%，还够用吗？",
         )
@@ -401,6 +402,23 @@ class Panel(QWidget):
             ("sound", "互动与确认提示音"),
         ):
             g_msg.addWidget(ToggleSwitch(name, self.cfg[k], lambda val, key=k: self.setopt(key, val)))
+        sound_row = QHBoxLayout()
+        sound_row.setSpacing(8)
+        sound_row.addWidget(label("提示音色", "muted"))
+        self.sound_pick = Selector()
+        for key, title in sfx.PACKS:
+            self.sound_pick.addItem(title, key)
+        idx = max(0, self.sound_pick.findData(self.cfg.get("sound_pack", "soft")))
+        self.sound_pick.setCurrentIndex(idx)
+        self.sound_pick.currentIndexChanged.connect(
+            lambda: self.setopt("sound_pack", self.sound_pick.currentData() or "soft")
+        )
+        sound_row.addWidget(self.sound_pick, 1)
+        b_test = QPushButton("试听 ♫")
+        b_test.setObjectName("ghost")
+        b_test.clicked.connect(lambda: sfx.play("combo", self.cfg.get("sound_pack", "soft")))
+        sound_row.addWidget(b_test)
+        g_msg.addLayout(sound_row)
         g_msg.addWidget(label(
             "自定义台词  ·  用 | 分隔，回车保存\n"
             "{model}  {tokens}  {today_tokens}  {ctx_pct}  {ctx_used}  {ctx_max}\n"
@@ -585,9 +603,12 @@ class Panel(QWidget):
         self.stage = 0
         self.position()
 
+    def play_sound(self, kind="tap"):
+        if self.cfg.get("sound", True):
+            sfx.play(kind, self.cfg.get("sound_pack", "soft"))
+
     def cycle(self, combo=0):
-        if self.cfg["sound"] and _app():
-            _app().beep()
+        self.play_sound("combo" if combo >= 3 else "tap")
         s = self.s
         a, b = self.rates()
         if self.stage != 1:
@@ -661,6 +682,7 @@ class Panel(QWidget):
             old = self.last_seen.get(key)
             if old and row is s and row.complete > old[0] and time.time() - row.complete < 20 and self.cfg["report"]:
                 self.say("完成啦！✦  " + turn(row) + "\n" + self.summary, 10, 2, mood="done")
+                self.play_sound("done")
             if row is s and row.status == "等待确认" and (not old or old[1] != row.status):
                 self.warn()
             self.last_seen[key] = (row.complete, row.status)
@@ -694,8 +716,7 @@ class Panel(QWidget):
     def warn(self):
         hint = f"等你确认喔（{self.s.pending_tool}）" if self.s.pending_tool else "等你确认喔 · 看看窗口~"
         self.say(hint, 5, 2, mood="alert")
-        if self.cfg["sound"] and _app():
-            _app().beep()
+        self.play_sound("alert")
 
     def follow_title(self, title):
         self.window_title = title

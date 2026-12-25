@@ -172,7 +172,7 @@ if __name__=="__main__":
     (root/"show.request").unlink(missing_ok=True)
     (root/"detach.request").unlink(missing_ok=True)
     if not (root/"embedded.json").exists():
-        (root/"embedded.json").write_text('{"size":108,"y":1,"sound":false}',encoding="utf8")
+        (root/"embedded.json").write_text('{"size":108,"y":1,"sound":true,"sound_pack":"soft"}',encoding="utf8")
     found=ui.target()
     if not found:
         subprocess.Popen(["explorer.exe",r"shell:AppsFolder\OpenAI.Codex_2p2nqsd0c76g0!App"])

@@ -345,6 +345,180 @@ def sample_color(pos):
         return None
 
 
+def cursor_pos():
+    """Return cursor coordinates or None when desktop input is restricted (e.g. lockscreen/UAC)."""
+    try:
+        return w.GetCursorPos()
+    except w.error:
+        return None
+
+
+def window_at(pos):
+    if pos is None:
+        return 0
+    try:
+        return w.WindowFromPoint(pos)
+    except w.error:
+        return 0
+
+
+TAIL_SIZE = 10
+
+
+def speech_bubble_metrics(txt):
+    """Compute snug logical (text, body_w, body_h, flags) for a cute speech bubble."""
+    flags = Qt.AlignCenter | Qt.TextWrapAnywhere
+    metrics = QFontMetricsF(font(13))
+    max_text_w = 252
+    lines = txt.split("\n")
+    single_w = max((metrics.horizontalAdvance(line) for line in lines), default=0.0)
+    text_w = max(84, min(max_text_w, math.ceil(single_w) + 6))
+    rect = QRectF(0, 0, text_w, 176)
+
+    def measure(s):
+        return math.ceil(metrics.boundingRect(rect, flags, s).height()) + 24
+
+    body_h = measure(txt)
+    if body_h > 184:
+        lo, hi = 0, len(txt)
+        while hi - lo > 1:
+            mid = (lo + hi) // 2
+            if measure(txt[:mid] + "…") <= 184:
+                lo = mid
+            else:
+                hi = mid
+        txt = txt[:lo] + "…"
+        body_h = measure(txt)
+    body_w = max(134, min(308, text_w + 46))
+    return txt, body_w, max(46, body_h), flags
+
+
+def speech_bubble_rect(W, B, pet, dpi, body_w, body_h):
+    """Position a snug speech bubble with its tail aimed at the dragon girl."""
+    x, y, n, _ = pet
+    gap = round(6 * dpi)
+    scale = min(dpi, (W - 2 * gap) / max(1, body_w + TAIL_SIZE), (B - 2 * gap) / max(1, body_h + TAIL_SIZE))
+    pet_cx = x + n * 0.5
+    pet_cy = y + n * 0.45
+
+    if y >= round((body_h + TAIL_SIZE) * scale) + 2 * gap:
+        tail_dir = "down"
+        w_px, h_px = round(body_w * scale), round((body_h + TAIL_SIZE) * scale)
+        bx = max(gap, min(W - w_px - gap, round(pet_cx - w_px * 0.5)))
+        by = y - gap - h_px + round(3 * scale)
+        tail_pos = (pet_cx - bx) / max(0.01, scale)
+    elif B - y - n >= round((body_h + TAIL_SIZE) * scale) + 2 * gap:
+        tail_dir = "up"
+        w_px, h_px = round(body_w * scale), round((body_h + TAIL_SIZE) * scale)
+        bx = max(gap, min(W - w_px - gap, round(pet_cx - w_px * 0.5)))
+        by = y + n + gap - round(3 * scale)
+        tail_pos = (pet_cx - bx) / max(0.01, scale)
+    elif x >= round((body_w + TAIL_SIZE) * scale) + 2 * gap:
+        tail_dir = "right"
+        w_px, h_px = round((body_w + TAIL_SIZE) * scale), round(body_h * scale)
+        bx = x - gap - w_px
+        by = max(gap, min(B - h_px - gap, round(pet_cy - h_px * 0.5)))
+        tail_pos = (pet_cy - by) / max(0.01, scale)
+    elif W - x - n >= round((body_w + TAIL_SIZE) * scale) + 2 * gap:
+        tail_dir = "left"
+        w_px, h_px = round((body_w + TAIL_SIZE) * scale), round(body_h * scale)
+        bx = x + n + gap
+        by = max(gap, min(B - h_px - gap, round(pet_cy - h_px * 0.5)))
+        tail_pos = (pet_cy - by) / max(0.01, scale)
+    else:
+        tail_dir = "down"
+        w_px, h_px = round(body_w * scale), round((body_h + TAIL_SIZE) * scale)
+        bx = max(gap, min(W - w_px - gap, round(pet_cx - w_px * 0.5)))
+        by = max(gap, min(B - h_px - gap, y - gap - h_px))
+        tail_pos = (pet_cx - bx) / max(0.01, scale)
+    return bx, by, w_px, h_px, scale, tail_dir, tail_pos
+
+
+def draw_speech_bubble(p, body_w, body_h, scale, tail_dir, tail_pos, bg, edge, fg, accent, mood, txt, flags):
+    """Draw a plump, seamless anime-style speech bubble with a curved pointer tail."""
+    p.scale(scale, scale)
+    bx = TAIL_SIZE if tail_dir == "left" else 0.0
+    by = TAIL_SIZE if tail_dir == "up" else 0.0
+    x0, y0 = bx + 1.0, by + 1.0
+    x1, y1 = bx + body_w - 1.0, by + body_h - 1.0
+    r = min(17.0, (body_h - 2.0) / 2.0)
+
+    path = QPainterPath()
+    if tail_dir == "down":
+        tx = max(x0 + r + 10.0, min(x1 - r - 10.0, tail_pos))
+        path.moveTo(x0 + r, y0)
+        path.lineTo(x1 - r, y0)
+        path.arcTo(QRectF(x1 - 2 * r, y0, 2 * r, 2 * r), 90, -90)
+        path.lineTo(x1, y1 - r)
+        path.arcTo(QRectF(x1 - 2 * r, y1 - 2 * r, 2 * r, 2 * r), 0, -90)
+        path.lineTo(tx + 8.5, y1)
+        path.quadTo(tx + 3.0, y1 + TAIL_SIZE * 0.72, tx, y1 + TAIL_SIZE - 1.0)
+        path.quadTo(tx - 3.0, y1 + TAIL_SIZE * 0.72, tx - 8.5, y1)
+        path.lineTo(x0 + r, y1)
+        path.arcTo(QRectF(x0, y1 - 2 * r, 2 * r, 2 * r), 270, -90)
+        path.lineTo(x0, y0 + r)
+        path.arcTo(QRectF(x0, y0, 2 * r, 2 * r), 180, -90)
+    elif tail_dir == "up":
+        tx = max(x0 + r + 10.0, min(x1 - r - 10.0, tail_pos))
+        path.moveTo(x0 + r, y0)
+        path.lineTo(tx - 8.5, y0)
+        path.quadTo(tx - 3.0, y0 - TAIL_SIZE * 0.72, tx, y0 - TAIL_SIZE + 1.0)
+        path.quadTo(tx + 3.0, y0 - TAIL_SIZE * 0.72, tx + 8.5, y0)
+        path.lineTo(x1 - r, y0)
+        path.arcTo(QRectF(x1 - 2 * r, y0, 2 * r, 2 * r), 90, -90)
+        path.lineTo(x1, y1 - r)
+        path.arcTo(QRectF(x1 - 2 * r, y1 - 2 * r, 2 * r, 2 * r), 0, -90)
+        path.lineTo(x0 + r, y1)
+        path.arcTo(QRectF(x0, y1 - 2 * r, 2 * r, 2 * r), 270, -90)
+        path.lineTo(x0, y0 + r)
+        path.arcTo(QRectF(x0, y0, 2 * r, 2 * r), 180, -90)
+    elif tail_dir == "right":
+        ty = max(y0 + r + 8.0, min(y1 - r - 8.0, tail_pos))
+        path.moveTo(x0 + r, y0)
+        path.lineTo(x1 - r, y0)
+        path.arcTo(QRectF(x1 - 2 * r, y0, 2 * r, 2 * r), 90, -90)
+        path.lineTo(x1, ty - 7.5)
+        path.quadTo(x1 + TAIL_SIZE * 0.72, ty - 2.5, x1 + TAIL_SIZE - 1.0, ty)
+        path.quadTo(x1 + TAIL_SIZE * 0.72, ty + 2.5, x1, ty + 7.5)
+        path.lineTo(x1, y1 - r)
+        path.arcTo(QRectF(x1 - 2 * r, y1 - 2 * r, 2 * r, 2 * r), 0, -90)
+        path.lineTo(x0 + r, y1)
+        path.arcTo(QRectF(x0, y1 - 2 * r, 2 * r, 2 * r), 270, -90)
+        path.lineTo(x0, y0 + r)
+        path.arcTo(QRectF(x0, y0, 2 * r, 2 * r), 180, -90)
+    else:
+        ty = max(y0 + r + 8.0, min(y1 - r - 8.0, tail_pos))
+        path.moveTo(x0 + r, y0)
+        path.lineTo(x1 - r, y0)
+        path.arcTo(QRectF(x1 - 2 * r, y0, 2 * r, 2 * r), 90, -90)
+        path.lineTo(x1, y1 - r)
+        path.arcTo(QRectF(x1 - 2 * r, y1 - 2 * r, 2 * r, 2 * r), 0, -90)
+        path.lineTo(x0 + r, y1)
+        path.arcTo(QRectF(x0, y1 - 2 * r, 2 * r, 2 * r), 270, -90)
+        path.lineTo(x0, ty + 7.5)
+        path.quadTo(x0 - TAIL_SIZE * 0.72, ty + 2.5, x0 - TAIL_SIZE + 1.0, ty)
+        path.quadTo(x0 - TAIL_SIZE * 0.72, ty - 2.5, x0, ty - 7.5)
+        path.lineTo(x0, y0 + r)
+        path.arcTo(QRectF(x0, y0, 2 * r, 2 * r), 180, -90)
+    path.closeSubpath()
+
+    border_col = QColor(accent if mood in ("love", "alert", "warn", "done") else edge)
+    p.setPen(QPen(border_col, 1.4))
+    p.setBrush(QColor(bg))
+    p.drawPath(path)
+
+    emblem_x = bx + 18.0
+    emblem_y = by + body_h * 0.5
+    if mood == "love":
+        draw_heart(p, emblem_x, emblem_y, 5.4, accent)
+    else:
+        draw_sparkle(p, emblem_x, emblem_y, 5.2, accent)
+
+    p.setFont(font(13))
+    p.setPen(QColor(fg))
+    p.drawText(QRectF(bx + 30.0, by, body_w - 42.0, body_h), flags, txt)
+
+
 def caption_layout(txt):
     flags = Qt.AlignCenter | Qt.TextWrapAnywhere
     metrics = QFontMetricsF(font(13))
@@ -783,7 +957,8 @@ class Hud:
         pose = 4 if now < self.poke else 2 if o.waiting() else 1 if s.status == "思考中" else 3 if 0 < now - s.complete < 10 else 0
         pm = o.photo if not o.photo.isNull() else o.frames[pose]
         flip = round(self.flip_scale(), 3)
-        hover = self.pet.visible and not self.drag and w.WindowFromPoint(w.GetCursorPos()) == self.pet.h
+        cpos = cursor_pos()
+        hover = self.pet.visible and not self.drag and window_at(cpos) == self.pet.h
         side = o.cfg.get("side", "right")
         sx, sy, dy_frac, angle = pet_motion(
             pose, perf, self.tapped, self.landed, self.celebrate_at, hover, self.drag_tilt, animated, side,
@@ -860,7 +1035,7 @@ class Hud:
                             if pixel == self.pending_bg or not self.bar.visible:
                                 self.bg = pixel
                             self.pending_bg = pixel
-            bar_hover = w.WindowFromPoint(w.GetCursorPos()) == self.bar.h
+            bar_hover = window_at(cpos) == self.bar.h
             active = s.status == "思考中"
             pulse = round((perf * 0.45) % 1.0, 2) if (active and animated) else 0.0
             self.bar.place(
@@ -870,7 +1045,7 @@ class Hud:
         else:
             self.bar.hide()
 
-        if o.until > 0 and self.bubble.visible and w.WindowFromPoint(w.GetCursorPos()) == self.bubble.h:
+        if o.until > 0 and self.bubble.visible and window_at(cpos) == self.bubble.h:
             o.until = max(o.until, now + 1)
         if now >= o.until:
             self.bubble.hide()
@@ -889,7 +1064,7 @@ class Hud:
                     lambda p: draw_usage(p, scale, rows, total, dark, meta),
                 )
                 return
-            txt, lines_height, flags = caption_layout(txt)
+            txt, body_w, body_h, flags = speech_bubble_metrics(txt)
             mood = getattr(o, "mood", "chat")
             accent = {
                 "alert": amber,
@@ -898,17 +1073,17 @@ class Hud:
                 "love": "#ff8ab4",
                 "chat": lavender,
             }.get(mood, lavender)
-            bx, by, width, height, scale = bubble_rect(W, B, self.pet.geom, dpi, lines_height)
+            bx, by, width, height, scale, tail_dir, tail_pos = speech_bubble_rect(
+                W, B, self.pet.geom, dpi, body_w, body_h,
+            )
 
             def text(p):
-                p.scale(scale, scale)
-                card(p, 324, lines_height, 1, bg, edge, accent=accent)
-                if mood == "love":
-                    draw_heart(p, 18, lines_height / 2, 5.2, accent)
-                else:
-                    draw_sparkle(p, 18, lines_height / 2, 5.0, accent)
-                p.setFont(font(13))
-                p.setPen(QColor(fg))
-                p.drawText(QRectF(29, 0, 279, lines_height), flags, txt)
+                draw_speech_bubble(
+                    p, body_w, body_h, scale, tail_dir, tail_pos,
+                    bg, edge, fg, accent, mood, txt, flags,
+                )
 
-            self.bubble.place(bx, by, width, height, (txt, dark, accent), text)
+            self.bubble.place(
+                bx, by, width, height,
+                (txt, dark, accent, mood, tail_dir, round(tail_pos, 1)), text,
+            )

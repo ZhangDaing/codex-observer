@@ -7,10 +7,14 @@ from pathlib import Path
 from chat import Transcript, visible_message
 
 if sys.platform == "win32":
-    from child_hud import StableSlot, bubble_rect, dock_after_drag, dock_position, facing, pet_motion, format_duration
+    from child_hud import (
+        StableSlot, bubble_rect, dock_after_drag, dock_position, facing,
+        pet_motion, format_duration, speech_bubble_metrics, speech_bubble_rect,
+    )
     from toolbar_tracker import measure, PERMISSION, MODEL
     from inspector import highlight_text, format_context_html, format_daily_html, format_usage_summary
     import observer as ui
+    import sound as sfx
 
 
 def event(kind, **data):
@@ -229,4 +233,27 @@ class EnhancedFeatureTests(unittest.TestCase):
             panel.dismiss_bubble()
             self.assertEqual((panel.stage, panel.until), (0, 0))
             panel.reader.wait()
+        app.processEvents()
+
+    def test_sound_and_speech_bubble(self):
+        from PySide6.QtWidgets import QApplication
+        app = QApplication.instance() or QApplication([])
+        for pack, _ in sfx.PACKS:
+            for kind in ("tap", "combo", "done", "alert"):
+                wav = sfx.build_wav(kind, pack, 0.7)
+                self.assertEqual(wav[:4], b"RIFF")
+                self.assertEqual(wav[8:12], b"WAVE")
+                self.assertGreater(len(wav), 2000)
+
+        short_txt, sw, sh, _ = speech_bubble_metrics("再摸要炸毛咯~")
+        long_txt, lw, lh, _ = speech_bubble_metrics("完成啦！✦  本轮 +18.3K Token\n◉  31.9%  ·  162.4K T  |  5h  72%  周  29%")
+        self.assertEqual(short_txt, "再摸要炸毛咯~")
+        self.assertLess(sw, lw)
+        self.assertLess(sh, lh)
+
+        for W, B, pet in ((1200, 800, (1040, 640, 160, 160)), (1200, 800, (0, 10, 160, 160)), (480, 320, (320, 160, 140, 140))):
+            bx, by, w_px, h_px, _, tail_dir, _ = speech_bubble_rect(W, B, pet, 1.0, sw, sh)
+            self.assertIn(tail_dir, ("up", "down", "left", "right"))
+            self.assertTrue(0 <= bx and bx + w_px <= W)
+            self.assertTrue(0 <= by and by + h_px <= B)
         app.processEvents()
