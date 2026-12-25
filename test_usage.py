@@ -1,6 +1,7 @@
 import unittest, json, tempfile, sqlite3
+from datetime import date, timedelta
 from pathlib import Path
-from usage import Session,windows,desktop_thread,thread_key,thread_titles
+from usage import Session, windows, desktop_thread, thread_key, thread_titles, streak_days
 
 def event(k,**extra):
     return dict(timestamp="2026-01-01T12:30:00Z",type="event_msg",payload=dict(type=k,**extra))
@@ -59,5 +60,23 @@ class Tests(unittest.TestCase):
             with f.open("ab") as out:out.write(b"\n")
             s.update(f);s.update(f)
             self.assertEqual(sum(s.day.values()),15)
+
+    def test_activity_and_streak(self):
+        s = Session()
+        s.feed(event("task_started"))
+        s.feed(dict(timestamp="2026-01-01T12:30:05Z", type="response_item",
+                    payload=dict(type="function_call", name="exec_command", arguments='{"cmd":"python app.py"}')))
+        self.assertEqual((s.turns, s.turn_tools, s.last_tool, s.last_file), (1, 1, "exec_command", "app.py"))
+        s.feed(event("exec_approval_request"))
+        self.assertEqual((s.status, s.pending_tool), ("等待确认", "执行命令"))
+        s.feed(event("task_complete"))
+        self.assertEqual((s.status, s.pending_tool), ("已完成", ""))
+
+        today = date(2026, 6, 15)
+        counts = {today - timedelta(days=1): 100, today - timedelta(days=2): 50}
+        self.assertEqual(streak_days(counts, today), 2)
+        counts[today] = 200
+        self.assertEqual(streak_days(counts, today), 3)
+        self.assertEqual(streak_days({}, today), 0)
 
 if __name__=="__main__":unittest.main()

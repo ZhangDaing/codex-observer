@@ -7,8 +7,10 @@ from pathlib import Path
 from chat import Transcript, visible_message
 
 if sys.platform == "win32":
-    from child_hud import StableSlot, bubble_rect, dock_after_drag, dock_position, facing
+    from child_hud import StableSlot, bubble_rect, dock_after_drag, dock_position, facing, pet_motion, format_duration
     from toolbar_tracker import measure, PERMISSION, MODEL
+    from inspector import highlight_text, format_context_html, format_daily_html, format_usage_summary
+    import observer as ui
 
 
 def event(kind, **data):
@@ -149,3 +151,82 @@ class SlotTests(unittest.TestCase):
         left = (420,935,490,963)
         self.assertEqual(measure(bounds,left,(927,935,1040,963)), (480,437,38,1549))
         self.assertIsNone(measure(bounds,left,(927,805,1040,833)))
+
+
+@unittest.skipUnless(sys.platform == "win32", "Windows widget")
+class EnhancedFeatureTests(unittest.TestCase):
+    def test_pet_motion_and_duration(self):
+        self.assertEqual(format_duration(9), "9s")
+        self.assertEqual(format_duration(75), "1m15s")
+        self.assertEqual(format_duration(3665), "1h01m")
+        sx, sy, dy, ang = pet_motion(0, 10.0, 0.0, animated=False)
+        self.assertEqual((sx, sy, dy, ang), (1.0, 1.0, 0.0, 0.0))
+        for pose in (0, 1):
+            sx_a, sy_a, dy_a, ang_a = pet_motion(pose, 10.2, 0.0, hover=True, animated=True, side="right")
+            self.assertEqual(dy_a, 0.0)
+            self.assertEqual(ang_a, 0.0)
+            self.assertLessEqual(sy_a, 1.01)
+        sx_tap, sy_tap, dy_tap, _ = pet_motion(0, 10.08, 10.0, animated=True, side="right")
+        self.assertNotEqual(sx_tap, sy_tap)
+        self.assertEqual(dy_tap, 0.0)
+        _, _, dy_wait, _ = pet_motion(2, 10.3, 0.0, animated=True)
+        self.assertLessEqual(dy_wait, 0.0)
+
+    def test_highlight_and_reports(self):
+        out = highlight_text("Hello <Codex> world", "codex")
+        self.assertIn("&lt;<span", out)
+        self.assertIn("Codex</span>&gt;", out)
+
+        s = ui.Session()
+        s.model, s.status, s.total, s.turns = "gpt-5", "已完成", 12000, 2
+        s.info = dict(
+            model_context_window=100000,
+            last_token_usage=dict(total_tokens=85000),
+            total_token_usage=dict(input_tokens=10000, cached_input_tokens=8500, output_tokens=2000),
+        )
+        s.parts["user"] = 500
+        s.tools["exec_command"] = 3
+        s.history.append(("06-12  10:00:00", 85000, 12000))
+        ctx_html = format_context_html(s, ui.compact, ui.context)
+        self.assertIn("偏高提醒", ctx_html)
+        self.assertIn("用户输入", ctx_html)
+        self.assertIn("exec_command", ctx_html)
+
+        summary = format_usage_summary(s, (70, 0), (50, 0), 20000, "测试会话", ui.compact, ui.left, ui.context)
+        self.assertIn("测试会话", summary)
+        self.assertIn("85.0%", summary)
+
+        from datetime import date
+        today = date.today()
+        s.day[today] = 12000
+        daily_html = format_daily_html(today, {today: 12000}, {"id1": s}, {"id1": "重点任务"}, 7, ui.compact, 3)
+        self.assertIn("重点任务", daily_html)
+        self.assertIn("连续活跃 3 天", daily_html)
+
+    def test_smart_line_modes(self):
+        s = ui.Session()
+        s.model = "gpt-5"
+        line, mood = ui.smart_line(s, (80, 0), (60, 0), dict(say="hello {model}", smart_lines=True), combo=3)
+        self.assertEqual(mood, "love")
+        self.assertTrue(line)
+        line2, mood2 = ui.smart_line(s, (80, 0), (60, 0), dict(say="hello {model}", smart_lines=False), combo=0)
+        self.assertEqual((line2, mood2), ("hello gpt-5", "chat"))
+
+    def test_two_click_quota_cycle(self):
+        from unittest.mock import patch
+        from PySide6.QtWidgets import QApplication
+        app = QApplication.instance() or QApplication([])
+        with tempfile.TemporaryDirectory() as folder, \
+             patch.object(ui.Reader, "run", lambda _: None), \
+             patch.object(ui.QSystemTrayIcon, "show", lambda _: None):
+            panel = ui.Panel(Path(folder) / "cfg.json")
+            panel.cfg["sound"] = False
+            stages = []
+            for combo in (1, 2, 3, 4, 5, 6):
+                panel.cycle(combo)
+                stages.append((panel.stage, panel.caption.startswith("5h  ")))
+            self.assertEqual(stages, [(1, True), (2, False), (1, True), (2, False), (1, True), (2, False)])
+            panel.dismiss_bubble()
+            self.assertEqual((panel.stage, panel.until), (0, 0))
+            panel.reader.wait()
+        app.processEvents()

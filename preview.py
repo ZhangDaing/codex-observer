@@ -1,4 +1,5 @@
 """Render the README examples offline using built-in artwork and synthetic data."""
+from datetime import date, timedelta
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -7,7 +8,7 @@ import time
 import observer as ui
 from PySide6.QtCore import QRect
 from PySide6.QtGui import QColor, QPainter
-from child_hud import draw_strip, draw_usage, usage_rows, bubble_rect
+from child_hud import draw_strip, draw_usage, usage_rows, bubble_rect, draw_sparkle
 
 
 OUT = Path(__file__).resolve().parent
@@ -25,41 +26,59 @@ MESSAGES = (
 def demo():
     session = ui.Session()
     session.model, session.status = "Codex Demo", "已完成"
+    session.turns, session.turn_tools, session.last_tool = 4, 3, "apply_patch"
     session.info = dict(
         model_context_window=258400, last_token_usage=dict(total_tokens=82430),
         total_token_usage=dict(input_tokens=156000, cached_input_tokens=139620,
                                output_tokens=6380, reasoning_output_tokens=1260))
     session.total, session.turn, session.seconds = 162380, 18320, 80
     session.output = 4812
+    session.parts.update({"user": 1820, "assistant": 6450, "function_call": 2340, "function_call_output": 9180})
+    session.tools.update({"apply_patch": 5, "exec_command": 8, "read_file": 6})
+    session.files.update({"export.py": 4, "chart.py": 3, "test_export.py": 2})
+    session.history = [
+        ("06-12  14:26:10", 41200, 62400),
+        ("06-12  14:28:05", 61800, 114200),
+        ("06-12  14:31:12", 82430, 162380),
+    ]
+    today = date.today()
+    for i, val in enumerate((162380, 94200, 128400, 76100, 112000)):
+        session.day[today - timedelta(days=i)] = val
     now = time.time()
-    session.rate = {300: (72, now+9120), 10080: (29, now+273600)}
+    session.rate = {300: (72, now + 9120), 10080: (29, now + 273600)}
     return session
 
 
 def hud(panel, s):
     """Use the native drawing functions on an isolated background."""
     a, b = s.rate[300], s.rate[10080]
-    items = (("上下文", ui.context(s), s.ctx/s.capacity), ("Token", ui.compact(s.total), None),
-             ("5h", ui.left(a), None), ("每周", ui.left(b), None))
-    surface = ui.QPixmap(864, 916)
-    surface.fill(QColor("#1a1a1a"))
+    items = (
+        ("上下文", ui.context(s), s.ctx / s.capacity, False),
+        ("Token", ui.compact(s.total), None, False),
+        ("5h", ui.left(a), None, False),
+        ("每周", ui.left(b), None, False),
+    )
+    surface = ui.QPixmap(864, 940)
+    surface.fill(QColor("#1a1a1f"))
     p = QPainter(surface)
     try:
         p.scale(2, 2)
         p.setRenderHint(QPainter.Antialiasing)
         p.setRenderHint(QPainter.SmoothPixmapTransform)
-        pet = (216, 234, 170, 170)
+        pet = (216, 244, 170, 170)
         p.drawPixmap(QRect(*pet), panel.frames[0])
-        x, y, _, _, scale = bubble_rect(386, 458, pet, 1)
+        draw_sparkle(p, 376, 266, 7.5, "#c5a3ff")
+        draw_sparkle(p, 392, 286, 5.0, "#7ee6c4")
+        x, y, _, _, scale = bubble_rect(386, 470, pet, 1)
         p.save()
         p.translate(x, y)
-        draw_usage(p, scale, usage_rows(s, a, b), ui.compact(s.total), True)
+        draw_usage(p, scale, usage_rows(s, a, b), ui.compact(s.total), True, panel.usage_meta())
         p.restore()
-        p.translate(22, 418)
-        draw_strip(p, 388, 24, 1, items, (26, 26, 26), False)
+        p.translate(22, 430)
+        draw_strip(p, 388, 24, 1, items, (26, 26, 31), False)
     finally:
         p.end()
-    if not surface.save(str(OUT/"hud.png")):
+    if not surface.save(str(OUT / "hud.png")):
         raise OSError("Cannot save HUD preview")
 
 
@@ -85,8 +104,8 @@ def main():
             panel.tabs.setCurrentWidget(tab)
             for _ in range(4):
                 app.processEvents()
-            if not panel.grab().save(str(OUT/name)):
-                raise OSError("Cannot save "+name)
+            if not panel.grab().save(str(OUT / name)):
+                raise OSError("Cannot save " + name)
         hud(panel, session)
         panel.reader.wait()
         panel.hide()

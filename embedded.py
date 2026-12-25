@@ -56,7 +56,7 @@ class Embedded(ui.Panel):
         self.watch.timeout.connect(self.position)
         self.watch.start(100)
         self.position()
-        self.say("左键查看用量  ·  右键展开或收起观察窗",5)
+        self.say("龙娘就位！✦ 左键看用量或摸头  ·  右键展开观察窗",5,stage=0,mood="chat")
     def check_buttons(self):
         if self.mounted and not self.approval.isRunning() and win.IsWindow(self.host) and not win.IsIconic(self.host):
             self.approval.handle=self.host
@@ -131,24 +131,25 @@ class Embedded(ui.Panel):
         g=self.area()
         w,h=g.width(),g.height()
         # Leave the pet accessible for the second right click.
-        height=min(740,h-64)
+        width=min(w,556)
+        height=min(772,h-64)
         if "details_pos" in self.cfg:
             x,y=self.cfg["details_pos"]
-            self.place(self,x,y,min(w,540),height)
+            self.place(self,x,y,width,height)
             return
         size=min(w,h,self.cfg["size"])
         left,top=dock_position(w,h,size,self.cfg)
         margin=20
-        if left+size>w-560 and top<48+height and top+size>48:
+        if left+size>w-576 and top<48+height and top+size>48:
             if left>=self.minimumWidth()+8:
                 margin=w-left+8
             elif w-left-size>=self.minimumWidth()+8:
                 margin=min(20,w-left-size-self.minimumWidth()-8)
             elif self.cfg["side"]=="bottom" and top>=self.minimumSizeHint().height()+16:
                 height=min(height,top-16)
-                self.place(self,w-margin-540,8,min(w-margin,540),height)
+                self.place(self,w-margin-556,8,min(w-margin,556),height)
                 return
-        self.place(self,w-margin-540,48,min(w-margin,540),height)
+        self.place(self,w-margin-556,48,min(w-margin,556),height)
     def open(self,index):
         self.until=0
         self.hud.bubble.hide()

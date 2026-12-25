@@ -3,9 +3,21 @@ import json, os, sqlite3, time, re
 from pathlib import Path
 from collections import Counter
 from contextlib import closing
-from datetime import datetime
+from datetime import datetime, date, timedelta
 
 HOME = Path(os.environ.get("CODEX_HOME", Path.home()/".codex"))
+
+
+def streak_days(counts, today=None):
+    """Count consecutive active days ending today (or yesterday if today is still quiet)."""
+    day = today or date.today()
+    if counts.get(day, 0) <= 0:
+        day -= timedelta(days=1)
+    streak = 0
+    while counts.get(day, 0) > 0:
+        streak += 1
+        day -= timedelta(days=1)
+    return streak
 
 def desktop_thread(home=HOME):
     """None means unavailable, an empty string means a non-local page."""
@@ -66,6 +78,9 @@ class Session:
         self.day, self.tools, self.parts, self.files = (Counter() for _ in range(4))
         self.history = []
         self.complete = self.compact = 0
+        self.turns = self.turn_tools = 0
+        self.last_tool = self.pending_tool = self.last_file = ""
+        self.last_tool_time = 0
 
     def feed(self,row):
         dt = datetime.fromisoformat(row["timestamp"].replace("Z","+00:00")).astimezone()
@@ -88,25 +103,47 @@ class Session:
             if typ in ("function_call","custom_tool_call","mcp_tool_call","command_execution","web_search"):
                 name = item.get("name") or item.get("tool") or typ
                 self.tools[name] += 1
-                if name.endswith("request_user_input"): self.status="等待确认"
+                self.turn_tools += 1
+                self.last_tool = name
+                self.last_tool_time = t
+                if name.endswith("request_user_input"):
+                    self.status="等待确认"
+                    self.pending_tool = name
                 args = str(item.get("arguments") or item.get("command") or "")
-                for f in set(re.findall(r'[\w.-]+\.(?:py|js|ts|tsx|md|json|rs|go|cpp|html|css|ps1|txt|sql)\b',args,re.I)):
+                found_files = re.findall(r'[\w.-]+\.(?:py|js|ts|tsx|md|json|rs|go|cpp|html|css|ps1|txt|sql)\b',args,re.I)
+                for f in set(found_files):
                     self.files[f]+=1
+                if found_files:
+                    self.last_file = found_files[-1]
                 if "SKILL.md" in args: self.tools["Skill 文档引用"]+=1
-            if typ=="function_call_output" and self.status=="等待确认": self.status="思考中"
+            if typ=="function_call_output" and self.status=="等待确认":
+                self.status="思考中"
+                self.pending_tool=""
         if kind!="event_msg": return
         if k=="task_started":
             self.start,self.base,self.base_rate = t,self.total,self.rate
             self.output = self.info.get("total_token_usage",{}).get("output_tokens",0)
+            self.turns += 1
+            self.turn_tools = 0
+            self.pending_tool = ""
             self.status="思考中"
         if k in ("exec_approval_request","apply_patch_approval_request","request_user_input","request_permissions"):
             self.status="等待确认"
+            self.pending_tool = {
+                "exec_approval_request": "执行命令",
+                "apply_patch_approval_request": "修改文件",
+                "request_user_input": "等待回复",
+                "request_permissions": "权限请求",
+            }.get(k, k)
         if k in ("task_complete","turn_aborted","task_aborted"):
             self.complete=t
+            self.pending_tool=""
             self.status="已完成" if k=="task_complete" else "已中止"
             self.seconds=max(0,t-self.start) if self.start else 0
         if k!="token_count": return
-        if self.status=="等待确认": self.status="思考中"
+        if self.status=="等待确认":
+            self.status="思考中"
+            self.pending_tool=""
         lim=p.get("rate_limits") or {}
         if lim.get("limit_id") in (None,"codex") and windows(lim):
             self.rate,self.rate_time=windows(lim),t
@@ -123,6 +160,21 @@ class Session:
     def ctx(self): return (self.info.get("last_token_usage") or {}).get("total_tokens",0)
     @property
     def capacity(self): return self.info.get("model_context_window") or 0
+    @property
+    def ctx_ratio(self): return self.ctx/self.capacity if self.capacity else None
+    @property
+    def cache_hit(self):
+        usage = self.info.get("total_token_usage") or {}
+        inputs = usage.get("input_tokens", 0)
+        return usage.get("cached_input_tokens", 0) / inputs if inputs else None
+    @property
+    def cached_tokens(self):
+        return (self.info.get("total_token_usage") or {}).get("cached_input_tokens", 0)
+
+    def elapsed(self, now=None):
+        if self.status in ("思考中", "等待确认") and self.start:
+            return max(0.0, (now if now is not None else time.time()) - self.start)
+        return float(self.seconds)
 
     def update(self,path):
         stat=path.stat()
