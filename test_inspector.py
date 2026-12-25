@@ -244,6 +244,9 @@ class EnhancedFeatureTests(unittest.TestCase):
                 self.assertEqual(wav[:4], b"RIFF")
                 self.assertEqual(wav[8:12], b"WAVE")
                 self.assertGreater(len(wav), 2000)
+        self.assertTrue(sfx.cached_wav_path("tap", "soft", 0.7).is_file())
+        if sys.platform == "win32":
+            self.assertTrue(sfx.play("tap", "soft", 0.7))
 
         short_txt, sw, sh, _ = speech_bubble_metrics("再摸要炸毛咯~")
         long_txt, lw, lh, _ = speech_bubble_metrics("完成啦！✦  本轮 +18.3K Token\n◉  31.9%  ·  162.4K T  |  5h  72%  周  29%")

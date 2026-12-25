@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import struct
 import sys
+import tempfile
 import wave
 
 if sys.platform == "win32":
@@ -20,6 +21,29 @@ PACKS = (
     ("chime", "清脆风铃"),
 )
 _CACHE = {}
+_FILE_CACHE = {}
+
+
+def _cache_dir():
+    base = os.environ.get("LOCALAPPDATA")
+    folder = (Path(base) / "CodexObserver" / "sounds" / ".cache") if base else (Path(tempfile.gettempdir()) / "CodexObserver_sounds")
+    folder.mkdir(parents=True, exist_ok=True)
+    return folder
+
+
+def cached_wav_path(kind="tap", pack="soft", volume=0.7):
+    """Return a disk path to the synthesized WAV so SND_FILENAME | SND_ASYNC works."""
+    vol = max(0.0, min(1.0, float(volume)))
+    key = (kind, pack, round(vol, 2))
+    path = _FILE_CACHE.get(key)
+    if path is not None and path.is_file():
+        return path
+    data = build_wav(kind, pack, vol)
+    path = _cache_dir() / f"{pack}_{kind}_{int(round(vol * 100))}.wav"
+    if not path.is_file() or path.stat().st_size != len(data):
+        path.write_bytes(data)
+    _FILE_CACHE[key] = path
+    return path
 
 
 def custom_wav_path(kind):
@@ -113,11 +137,8 @@ def play(kind="tap", pack="soft", volume=0.7):
         return False
     try:
         override = custom_wav_path(kind)
-        if override is not None:
-            winsound.PlaySound(str(override), winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_NODEFAULT)
-            return True
-        data = build_wav(kind, pack, volume)
-        winsound.PlaySound(data, winsound.SND_MEMORY | winsound.SND_ASYNC | winsound.SND_NODEFAULT)
+        target = override if override is not None else cached_wav_path(kind, pack, volume)
+        winsound.PlaySound(str(target), winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_NODEFAULT)
         return True
     except (RuntimeError, OSError, ValueError):
         return False
