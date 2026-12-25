@@ -20,6 +20,7 @@ from inspector import (
 from child_hud import format_duration
 from chat import Transcript
 import sound as sfx
+import updater
 from copy import deepcopy
 
 app = None
@@ -199,6 +200,27 @@ class Reader(QThread):
                 self.msleep(100)
 
 
+class UpdateWorker(QThread):
+    checked = Signal(object, str)
+    applied = Signal(bool, str, bool)
+
+    def __init__(self, mode="check", info=None):
+        super().__init__()
+        self.mode = mode
+        self.info = info
+
+    def run(self):
+        if self.mode == "check":
+            try:
+                info = updater.check_update()
+                self.checked.emit(info, "")
+            except Exception as exc:
+                self.checked.emit(None, str(exc))
+        else:
+            ok, msg, should_restart = updater.apply_update(self.info)
+            self.applied.emit(ok, msg, should_restart)
+
+
 class Panel(QWidget):
     custom_skins = True
 
@@ -208,7 +230,8 @@ class Panel(QWidget):
         self.cfg = dict(
             size=118, font=10, side="right", x=.5, y=.82,
             sound=True, sound_pack="soft", report=True, bar=True, animate=True,
-            ctx_warn=True, smart_lines=True, photo="",
+            ctx_warn=True, smart_lines=True, auto_update=True, last_update_check=0,
+            photo="",
             say="今日已用 {today_tokens} Token~|缓存命中 {cache_hit}，真省！|上下文 {ctx_pct}%，还够用吗？",
         )
         try:
@@ -442,6 +465,30 @@ class Panel(QWidget):
         skin_row.addWidget(b_dir)
         g_skin.addLayout(skin_row)
 
+        g_upd = settings_group("↻ 版本与更新")
+        g_upd.addWidget(ToggleSwitch(
+            "启动时自动检查上游更新",
+            self.cfg.get("auto_update", True),
+            lambda val: self.setopt("auto_update", val),
+        ))
+        cur_sha = updater.local_commit()
+        cur_label = f"v{updater.VERSION}" + (f" · {cur_sha[:7]}" if cur_sha else "")
+        self.update_status = label(f"当前版本：{cur_label}", "muted")
+        self.update_status.setWordWrap(True)
+        g_upd.addWidget(self.update_status)
+        upd_row = QHBoxLayout()
+        upd_row.setSpacing(8)
+        self.btn_check_update = QPushButton("检查更新")
+        self.btn_check_update.setObjectName("ghost")
+        self.btn_check_update.clicked.connect(lambda: self.check_for_updates(manual=True))
+        self.btn_apply_update = QPushButton("立即更新")
+        self.btn_apply_update.setObjectName("ghost")
+        self.btn_apply_update.setVisible(False)
+        self.btn_apply_update.clicked.connect(self.install_update)
+        upd_row.addWidget(self.btn_check_update, 1)
+        upd_row.addWidget(self.btn_apply_update, 1)
+        g_upd.addLayout(upd_row)
+
         sv.addStretch()
         settings_scroll = QScrollArea()
         settings_scroll.setFrameShape(QScrollArea.NoFrame)
@@ -454,6 +501,7 @@ class Panel(QWidget):
         menu = QMenu(self)
         menu.addAction("打开观察窗", lambda: self.open(0))
         menu.addAction("复制用量摘要", self.copy_summary)
+        menu.addAction("检查更新", lambda: self.check_for_updates(manual=True))
         menu.addAction("设置", lambda: self.open(self.tabs.count() - 1))
         menu.addSeparator()
         menu.addAction("退出", quit_fn)
@@ -467,7 +515,64 @@ class Panel(QWidget):
         self.render_timer = QTimer(self)
         self.render_timer.timeout.connect(self.render)
         self.render_timer.start(3000)
+        self.update_worker = None
+        self.pending_update = None
+        if updater.should_auto_check(self.cfg):
+            QTimer.singleShot(4000, lambda: self.check_for_updates(manual=False))
         self.render()
+
+    def check_for_updates(self, manual=False):
+        if self.update_worker and self.update_worker.isRunning():
+            return
+        if manual:
+            self.btn_check_update.setEnabled(False)
+            self.update_status.setText("正在检查上游 GitHub 版本…")
+        worker = UpdateWorker("check")
+        worker.checked.connect(lambda info, err: self._on_update_checked(info, err, manual))
+        self.update_worker = worker
+        worker.start()
+
+    def _on_update_checked(self, info, err, manual):
+        self.btn_check_update.setEnabled(True)
+        self.cfg["last_update_check"] = time.time()
+        self.save()
+        if err or info is None:
+            if manual:
+                self.update_status.setText(f"检查失败：{err or '无法连接 GitHub'}")
+            return
+        self.pending_update = info if info.has_update else None
+        self.btn_apply_update.setVisible(info.has_update)
+        if info.has_update:
+            hint = f"发现新版本 {info.latest}" + (f"：{info.title[:28]}" if info.title else "")
+            self.update_status.setText(f"当前 {info.current} → {hint}")
+            self.say(f"发现新版本 {info.latest} ✦\n点右键「设置」可更新", 8, 2, mood="done")
+            self.play_sound("done")
+        elif manual:
+            self.update_status.setText(f"已是最新版本（{info.latest}）")
+
+    def install_update(self):
+        if not self.pending_update or (self.update_worker and self.update_worker.isRunning()):
+            return
+        self.btn_check_update.setEnabled(False)
+        self.btn_apply_update.setEnabled(False)
+        self.update_status.setText("正在下载并应用更新…")
+        worker = UpdateWorker("apply", self.pending_update)
+        worker.applied.connect(self._on_update_applied)
+        self.update_worker = worker
+        worker.start()
+
+    def _on_update_applied(self, ok, msg, should_restart):
+        self.btn_check_update.setEnabled(True)
+        self.btn_apply_update.setEnabled(True)
+        self.update_status.setText(msg)
+        if ok:
+            self.btn_apply_update.setVisible(False)
+            self.pending_update = None
+            if should_restart:
+                if not getattr(__import__("sys"), "frozen", False):
+                    updater.restart_self()
+                if _app():
+                    QTimer.singleShot(300, _app().quit)
 
     def _set_avatar(self, pose):
         if pose == self.avatar_pose:
