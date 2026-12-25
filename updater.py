@@ -16,7 +16,7 @@ import zipfile
 
 REPO = "ZhangDaing/codex-observer"
 BRANCH = "main"
-VERSION = "1.1.0"
+VERSION = "1.0.0"
 USER_AGENT = f"CodexObserver/{VERSION}"
 CHECK_INTERVAL = 6 * 3600
 APP_ROOT = Path(__file__).resolve().parent
