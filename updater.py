@@ -53,6 +53,19 @@ def is_newer_version(latest, current):
     return a > b
 
 
+def _hidden_kwargs():
+    """Suppress console windows when spawning helpers from a GUI / pythonw process."""
+    if sys.platform != "win32":
+        return {}
+    si = subprocess.STARTUPINFO()
+    si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+    si.wShowWindow = 0
+    return {
+        "creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        "startupinfo": si,
+    }
+
+
 def local_commit(repo_dir=APP_ROOT):
     if not (repo_dir / ".git").exists():
         return ""
@@ -61,7 +74,9 @@ def local_commit(repo_dir=APP_ROOT):
             ["git", "rev-parse", "HEAD"],
             cwd=str(repo_dir),
             stderr=subprocess.DEVNULL,
+            stdin=subprocess.DEVNULL,
             timeout=5,
+            **_hidden_kwargs(),
         )
         return out.decode("utf8", "ignore").strip()
     except (OSError, subprocess.SubprocessError):
@@ -229,8 +244,14 @@ def _spawn_exe_swapper(old_exe, new_exe, pid):
         'del "%~f0" >NUL 2>&1',
     ]
     script.write_text("\r\n".join(lines) + "\r\n", encoding="utf8")
-    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "DETACHED_PROCESS", 0)
-    subprocess.Popen(["cmd.exe", "/c", str(script)], creationflags=flags, close_fds=True)
+    subprocess.Popen(
+        ["cmd.exe", "/c", str(script)],
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        close_fds=True,
+        **_hidden_kwargs(),
+    )
 
 
 def apply_update(info, app_root=APP_ROOT, frozen=None, progress=None):
@@ -265,7 +286,9 @@ def apply_update(info, app_root=APP_ROOT, frozen=None, progress=None):
                 ["git", "status", "--porcelain"],
                 cwd=str(app_root),
                 stderr=subprocess.DEVNULL,
+                stdin=subprocess.DEVNULL,
                 timeout=8,
+                **_hidden_kwargs(),
             ).decode("utf8", "ignore").strip()
             if dirty:
                 return False, "检测到本地有未提交修改，已跳过自动拉取以防覆盖", False
@@ -273,8 +296,10 @@ def apply_update(info, app_root=APP_ROOT, frozen=None, progress=None):
                 ["git", "pull", "--ff-only", "origin", BRANCH],
                 cwd=str(app_root),
                 capture_output=True,
+                stdin=subprocess.DEVNULL,
                 text=True,
                 timeout=45,
+                **_hidden_kwargs(),
             )
             if res.returncode != 0:
                 detail = (res.stderr or res.stdout or "").strip().splitlines()
@@ -312,8 +337,14 @@ def restart_self(delay=0.8):
             f'@echo off\r\ntimeout /t 1 /nobreak >NUL\r\nstart "" /D "{cwd}" "{exe}"\r\ndel "%~f0" >NUL 2>&1\r\n',
             encoding="utf8",
         )
-        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "DETACHED_PROCESS", 0)
-        subprocess.Popen(["cmd.exe", "/c", str(script)], creationflags=flags, close_fds=True)
+        subprocess.Popen(
+            ["cmd.exe", "/c", str(script)],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            close_fds=True,
+            **_hidden_kwargs(),
+        )
     else:
         script = str((APP_ROOT / "embedded.py").resolve())
         exe = sys.executable
@@ -323,10 +354,17 @@ def restart_self(delay=0.8):
                 exe = str(pw)
         cmd = (
             f"import time, subprocess; time.sleep({float(delay)}); "
-            f"subprocess.Popen({[exe, script]!r}, cwd={str(APP_ROOT)!r})"
+            f"subprocess.Popen({[exe, script]!r}, cwd={str(APP_ROOT)!r}, creationflags={getattr(subprocess, 'CREATE_NO_WINDOW', 0)})"
         )
-        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "DETACHED_PROCESS", 0)
-        subprocess.Popen([exe, "-c", cmd], cwd=str(APP_ROOT), creationflags=flags, close_fds=True)
+        subprocess.Popen(
+            [exe, "-c", cmd],
+            cwd=str(APP_ROOT),
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            close_fds=True,
+            **_hidden_kwargs(),
+        )
 
 
 def should_auto_check(cfg, now=None):

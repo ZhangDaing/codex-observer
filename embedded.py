@@ -175,7 +175,10 @@ if __name__=="__main__":
         (root/"embedded.json").write_text('{"size":108,"y":1,"sound":true,"sound_pack":"soft"}',encoding="utf8")
     found=ui.target()
     if not found:
-        subprocess.Popen(["explorer.exe",r"shell:AppsFolder\OpenAI.Codex_2p2nqsd0c76g0!App"])
+        subprocess.Popen(
+            ["explorer.exe", r"shell:AppsFolder\OpenAI.Codex_2p2nqsd0c76g0!App"],
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
         for _ in range(100):
             time.sleep(.5)
             found=ui.target()
