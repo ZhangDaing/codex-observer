@@ -16,7 +16,7 @@ import zipfile
 
 REPO = "ZhangDaing/codex-observer"
 BRANCH = "main"
-VERSION = "1.0.0"
+VERSION = "1.0.1"
 USER_AGENT = f"CodexObserver/{VERSION}"
 CHECK_INTERVAL = 6 * 3600
 APP_ROOT = Path(__file__).resolve().parent
@@ -302,10 +302,18 @@ def apply_update(info, app_root=APP_ROOT, frozen=None, progress=None):
             return False, f"下载或解压更新失败：{exc}", False
 
 
-def restart_self():
-    """Relaunch the current script/executable so updated code takes effect."""
+def restart_self(delay=0.8):
+    """Relaunch after a short delay so the single-instance lock is released cleanly."""
     if getattr(sys, "frozen", False):
-        subprocess.Popen([sys.executable], cwd=str(Path(sys.executable).parent))
+        exe = str(Path(sys.executable).resolve())
+        cwd = str(Path(sys.executable).parent)
+        script = Path(tempfile.gettempdir()) / f"codex_observer_restart_{os.getpid()}.cmd"
+        script.write_text(
+            f'@echo off\r\ntimeout /t 1 /nobreak >NUL\r\nstart "" /D "{cwd}" "{exe}"\r\ndel "%~f0" >NUL 2>&1\r\n',
+            encoding="utf8",
+        )
+        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "DETACHED_PROCESS", 0)
+        subprocess.Popen(["cmd.exe", "/c", str(script)], creationflags=flags, close_fds=True)
     else:
         script = str((APP_ROOT / "embedded.py").resolve())
         exe = sys.executable
@@ -313,11 +321,16 @@ def restart_self():
             pw = Path(exe).with_name("pythonw.exe")
             if pw.is_file():
                 exe = str(pw)
-        subprocess.Popen([exe, script], cwd=str(APP_ROOT))
+        cmd = (
+            f"import time, subprocess; time.sleep({float(delay)}); "
+            f"subprocess.Popen({[exe, script]!r}, cwd={str(APP_ROOT)!r})"
+        )
+        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "DETACHED_PROCESS", 0)
+        subprocess.Popen([exe, "-c", cmd], cwd=str(APP_ROOT), creationflags=flags, close_fds=True)
 
 
 def should_auto_check(cfg, now=None):
-    if not cfg.get("auto_update", True):
+    if not cfg.get("auto_update", False):
         return False
     last = float(cfg.get("last_update_check") or 0)
     return (time.time() if now is None else now) - last >= CHECK_INTERVAL

@@ -230,7 +230,7 @@ class Panel(QWidget):
         self.cfg = dict(
             size=118, font=10, side="right", x=.5, y=.82,
             sound=True, sound_pack="soft", report=True, bar=True, animate=True,
-            ctx_warn=True, smart_lines=True, auto_update=True, last_update_check=0,
+            ctx_warn=True, smart_lines=True, auto_update=False, last_update_check=0,
             photo="",
             say="今日已用 {today_tokens} Token~|缓存命中 {cache_hit}，真省！|上下文 {ctx_pct}%，还够用吗？",
         )
@@ -468,7 +468,7 @@ class Panel(QWidget):
         g_upd = settings_group("↻ 版本与更新")
         g_upd.addWidget(ToggleSwitch(
             "启动时自动检查上游更新",
-            self.cfg.get("auto_update", True),
+            self.cfg.get("auto_update", False),
             lambda val: self.setopt("auto_update", val),
         ))
         cur_sha = updater.local_commit()
@@ -487,6 +487,10 @@ class Panel(QWidget):
         self.btn_apply_update.clicked.connect(self.install_update)
         upd_row.addWidget(self.btn_check_update, 1)
         upd_row.addWidget(self.btn_apply_update, 1)
+        self.btn_restart = QPushButton("重启挂件")
+        self.btn_restart.setObjectName("ghost")
+        self.btn_restart.clicked.connect(self.restart_app)
+        upd_row.addWidget(self.btn_restart, 1)
         g_upd.addLayout(upd_row)
 
         sv.addStretch()
@@ -502,6 +506,7 @@ class Panel(QWidget):
         menu.addAction("打开观察窗", lambda: self.open(0))
         menu.addAction("复制用量摘要", self.copy_summary)
         menu.addAction("检查更新", lambda: self.check_for_updates(manual=True))
+        menu.addAction("重启挂件", self.restart_app)
         menu.addAction("设置", lambda: self.open(self.tabs.count() - 1))
         menu.addSeparator()
         menu.addAction("退出", quit_fn)
@@ -560,6 +565,11 @@ class Panel(QWidget):
         worker.applied.connect(self._on_update_applied)
         self.update_worker = worker
         worker.start()
+
+    def restart_app(self):
+        updater.restart_self()
+        if _app():
+            QTimer.singleShot(150, _app().quit)
 
     def _on_update_applied(self, ok, msg, should_restart):
         self.btn_check_update.setEnabled(True)

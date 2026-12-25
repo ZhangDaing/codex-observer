@@ -37,7 +37,7 @@ class UpdaterTests(unittest.TestCase):
                 ],
             }
 
-        info = updater.check_update(current_version="1.0.0", frozen=True, fetcher=fake_fetch)
+        info = updater.check_update(current_version="1.0.1", frozen=True, fetcher=fake_fetch)
         self.assertTrue(info.has_update)
         self.assertEqual(info.source, "release")
         self.assertEqual(info.download_url, "https://example.com/CodexObserver.exe")
@@ -54,7 +54,7 @@ class UpdaterTests(unittest.TestCase):
             }
 
         info = updater.check_update(
-            current_version="1.0.0",
+            current_version="1.0.1",
             current_commit="1111111234567890",
             frozen=False,
             fetcher=fake_fetch,
@@ -82,6 +82,7 @@ class UpdaterTests(unittest.TestCase):
             self.assertFalse(updater._verify_sha256(p, "0" * 64))
 
         now = time.time()
+        self.assertFalse(updater.should_auto_check({}, now))
         self.assertTrue(updater.should_auto_check({"auto_update": True, "last_update_check": 0}, now))
         self.assertFalse(updater.should_auto_check({"auto_update": False, "last_update_check": 0}, now))
         self.assertFalse(updater.should_auto_check({"auto_update": True, "last_update_check": now - 60}, now))
